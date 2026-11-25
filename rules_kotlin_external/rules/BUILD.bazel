@@ -1,0 +1,16 @@
+# =============================================================================
+# TUTORIAL — rules/BUILD.bazel: exporting the Starlark sources.
+#
+# A package's files are PRIVATE to the package by default. Starlark files
+# are loaded across packages (and here, across REPOSITORIES — generated
+# BUILD files in hub repositories load these very bzl files), so they
+# must be exported. `exports_files(glob(["*.bzl"]))` makes every bzl
+# file under rules/ loadable from anywhere: from MODULE.bazel evaluation
+# (extensions.bzl), from generated BUILD files (the import rule labels),
+# and from the tests.
+# =============================================================================
+
+# The Starlark of the `kmp` module extension and of the generated repositories. The bzl files are
+# loaded from MODULE.bazel files and from generated BUILD files of other repositories: exported for
+# cross-package and cross-repo loads.
+exports_files(glob(["*.bzl"]))

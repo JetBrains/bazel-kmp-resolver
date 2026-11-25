@@ -1,0 +1,36 @@
+# =============================================================================
+# TUTORIAL — examples/jvm/BUILD.bazel: consuming the generated target.
+#
+# A BUILD.bazel declares the targets of ONE package (this directory):
+# rules with names, and attributes referencing other targets by LABEL
+# (`@repository//package:target` — the @-form crosses repositories, `:`
+# stays within this package). This package has two declarations:
+#   * exports_files — plain FILES (not rule outputs) are invisible to
+#     other packages unless exported; `resolver-local` must be labelable
+#     because the kmp.resolver tag in MODULE.bazel points at `//:resolver-
+#     local` from OUTSIDE this package (MODULE.bazel evaluates as its own
+#     context, not as part of this package),
+#   * java_library — a real JVM target compiling src/App.java, with its
+#     deps pointing INTO the generated hub repository. The versionless
+#     alias resolves (see materialize.bzl) to the `jvm_library` wrapper
+#     whose JavaInfo — and whose exported dependency closure — ends up on
+#     this classpath: exactly how a Gradle `implementation` edge resolves
+#     to a resolved artifact.
+#
+# Building it all:   cd examples/jvm && bazel build //:app
+# (or `./kotlin do buildBazel` from the repository root, which builds
+# every example's targets against the freshly built resolver.)
+# =============================================================================
+
+load("@rules_java//java:defs.bzl", "java_library")
+
+# The staged, locally built resolver binary the kmp.resolver tag above points to.
+exports_files(["resolver-local"])
+
+# A JVM library consuming a resolved KMP dependency through the versionless alias of the generated
+# hub repository, which resolves to the `jvm_library` wrapper carrying the jar's `JavaInfo`.
+java_library(
+    name = "app",
+    srcs = ["src/App.java"],
+    deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"],
+)

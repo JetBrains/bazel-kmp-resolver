@@ -1,0 +1,19 @@
+# =============================================================================
+# TUTORIAL — the module's Bazel dotfiles, in one breath:
+#
+#   .bazelversion  pins the Bazel version (bazelisk reads it; keep it
+#                  ≥ 9.0.0 — module extension facts do not exist before
+#                  that). It must stay a bare version string.
+#   .bazelignore   directories Bazel must not traverse into (the
+#                  examples are separate workspaces of their own).
+#   .bazelrc       THIS file: per-workspace Bazel flags. It applies only
+#                  when running Bazel in this directory, never to a
+#                  consumer of the module.
+#
+# Consumers of the module are unaffected by all three: a .bazelrc only
+# applies to the workspace it lives in.
+# =============================================================================
+
+# Settings of the rules_kotlin_external module workspace, whose root runs the Starlark unit tests
+# (`bazel test //tests/...` after `cd rules_kotlin_external`). Consumers of the module are unaffected:
+# a .bazelrc only applies to the workspace it lives in.

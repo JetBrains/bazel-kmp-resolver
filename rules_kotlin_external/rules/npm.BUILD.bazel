@@ -1,0 +1,55 @@
+# =============================================================================
+# TUTORIAL — rules/npm.BUILD.bazel: the BUILD file injected into npm repos
+#
+# This file is passed as the `build_file` of every npm `http_archive`
+# (see rules/repositories.bzl): Bazel injects it INTO the extracted
+# tarball repository, turning a directory of files into a target graph.
+# It is a template in the sense that the SAME content lands in every
+# package repository; nothing is substituted — Bazel's `build_file`
+# attribute takes a label and copies it in verbatim.
+#
+# `filegroup` is Bazel's built-in named-set-of-files rule: no build
+# actions, no language — just a name for a collection of files that other
+# rules can consume by label. Two of them:
+#   * `package` — everything in the tarball, via `glob`. This is the
+#     target the wasmjs import rules reference as
+#     `@<repo>//:package` (npm_label in repositories.bzl), so building
+#     a wasmjs library materializes the whole dependency package tree.
+#   * `package_json` — the manifest alone, for tools that only need to
+#     read it (the intellij setup does this; a full package tree is a
+#     lot of files to download for one JSON).
+#
+# THE EXCLUSION LIST is supply-chain hygiene, not style: `glob` would
+# happily pick up BUILD/MODULE/WORKSPACE files shipped inside a malicious
+# or merely weird npm tarball, injecting build definitions into the graph
+# from downloaded content. Excluding them means downloaded data stays
+# data. (Bazel also refuses to parse files it was never pointed at — but
+# this file IS the thing pointing at everything, so the exclusion is what
+# makes that true.)
+#
+# `visibility = ["//visibility:public"]` — targets are private to their
+# package by default; without this, no label outside this generated
+# repository (none of the hub repositories' targets) could reference
+# `package`.
+#
+# Ported from intellij-community's fleet/build/rules/npm.BUILD.bazel.
+# =============================================================================
+
+filegroup(
+    name = "package",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "MODULE.bazel",
+            "WORKSPACE",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)

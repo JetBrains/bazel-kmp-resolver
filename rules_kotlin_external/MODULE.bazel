@@ -1,0 +1,118 @@
+# =============================================================================
+# TUTORIAL — MODULE.bazel (read this file first)
+#
+# Bazel resolves EXTERNAL dependencies through "bzlmod": every repository that
+# participates in a build declares a *module* in a MODULE.bazel file, and
+# modules depend on each other by name + version, much like Maven artifacts.
+# Bazel resolves the whole module graph once and pins the result in a lockfile
+# (MODULE.bazel.lock).
+#
+# Gradle lens: MODULE.bazel is the settings.gradle.kts of a *published* plugin
+# project — it states the project's coordinates and its own dependencies. A
+# consumer then depends on this module the way a Gradle build depends on a
+# plugin from the plugin portal:
+#
+#     bazel_dep(name = "rules_kotlin_external", version = "0.5.0")
+#
+# This directory is both a Bazel workspace on its own (you can run `bazel` in
+# it — the Starlark tests under tests/ do) and a module that other workspaces
+# consume (the examples under examples/ consume it through a local path
+# override — see their MODULE.bazel files).
+#
+# Suggested reading order of this tutorial:
+#     MODULE.bazel          this file — the module and its own dependencies
+#     rules/naming.bzl      Maven coordinates → Bazel names (pure functions)
+#     rules/facts.bzl       the caching model ("module extension facts")
+#     rules/manifest.bzl    decoding the resolver's output JSON
+#     rules/resolver.bzl    acquiring and running the resolver binary
+#     rules/repositories.bzl artifact repositories (http_file/http_archive)
+#     rules/materialize.bzl resolution → generated BUILD files
+#     rules/extensions.bzl  the `kmp` module extension tying it all together
+#     rules/imports/        the pluggable import rules (providers live here)
+#     tests/, examples/     unit tests and end-to-end workspaces
+# =============================================================================
+
+module(
+    # This module's coordinates. Any `bazel_dep` on "rules_kotlin_external"
+    # anywhere in a build's module graph resolves to this module; the version is
+    # ours to bump, exactly like a Maven version. (Bazel's registry — the BCR —
+    # maps name+version to a source archive; locally, the examples use a
+    # `local_path_override` instead.)
+    name = "rules_kotlin_external",
+    version = "0.5.0",
+)
+
+# -----------------------------------------------------------------------------
+# Hermetic Node.js/npm
+#
+# The resolver needs Node.js and npm when an install resolves the `wasmjs`
+# platform: a wasmjs klib embeds a package.json whose NPM dependency closure
+# the resolver resolves with npm. Instead of using whatever Node is installed
+# on the machine, a pinned distribution is downloaded — "hermetic", in Bazel
+# jargon: the build depends on nothing outside itself.
+#
+# `use_extension` runs the module extension named "node" from rules_nodejs,
+# which generates one repository per host OS/arch, each holding a pinned Node
+# distribution. `use_repo` then makes those repositories visible BY NAME: a
+# module extension's generated repositories are invisible to later code unless
+# some module use_repo's them — and rules/resolver.bzl references them later,
+# through labels like "@nodejs_darwin_arm64//:bin/nodejs/bin/node".
+#
+# Gradle lens: like toolchain provisioning, but materialized as plain
+# repositories referenced by label rather than resolved through a toolchain
+# mechanism.
+#
+# The Node version is rules_nodejs's default; a root module can add its own
+# `node.toolchain(node_version = "...")` tag, which wins over ours.
+# -----------------------------------------------------------------------------
+bazel_dep(name = "rules_nodejs", version = "6.7.4")
+
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+use_repo(
+    node,
+    # One repository per host; `amd64` is Node's spelling of x64.
+    "nodejs_darwin_amd64",
+    "nodejs_darwin_arm64",
+    "nodejs_linux_amd64",
+    "nodejs_linux_arm64",
+    "nodejs_windows_amd64",
+    "nodejs_windows_arm64",
+)
+
+# -----------------------------------------------------------------------------
+# JVM rules
+#
+# Bazel 9 removed the built-in JVM rules and the `JavaInfo` provider from the
+# symbols predeclared in Starlark: they must be loaded from rules_java (a
+# Bazel-maintained module) instead. The default `jvm` import rules of
+# rules/imports/jvm.bzl do exactly that, hence this dependency. Consumers that
+# swap in their own import rules (the `jvm_import_bzl` label of the install
+# tag) need not depend on rules_java themselves — their replacement brings its
+# own rules.
+# -----------------------------------------------------------------------------
+bazel_dep(name = "rules_java", version = "9.9.0")
+
+# -----------------------------------------------------------------------------
+# The Starlark unit test framework
+#
+# The tests under tests/ use bazel_skylib's `unittest` framework. Its test
+# rules execute a generated test script through the bash and cmd toolchains
+# registered below — that registration is the only reason these toolchains are
+# here: the tests need a shell to run in, on every OS.
+#
+# Why NOT a dev dependency: a `dev_dependency = True` bazel_dep exists only
+# when this module is the ROOT of the build. When a consumer depends on
+# rules_kotlin_external, the edge disappears and the `@bazel_skylib`
+# repositories are not part of the consumer's build at all. `register_toolchains`,
+# however, is transitive and unconditional: every consumer's
+# analysis resolves `@bazel_skylib//toolchains/...` labels — and would fail
+# with "No repository visible as '@bazel_skylib'" if the dependency were
+# dev-only. (Exactly how this was learned.) Only our tests use skylib, but the
+# dependency must still be a regular one.
+# -----------------------------------------------------------------------------
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+register_toolchains(
+    "@bazel_skylib//toolchains/unittest:cmd_toolchain",
+    "@bazel_skylib//toolchains/unittest:bash_toolchain",
+)

@@ -1,0 +1,13 @@
+# =============================================================================
+# TUTORIAL — .bazelignore: directories Bazel must not traverse.
+#
+# Bazel walks the workspace for packages (directories with BUILD files).
+# The examples are SEPARATE workspaces — each with its own MODULE.bazel
+# — and Bazel 9 errors on a nested MODULE.bazel it traverses into. The
+# examples are bazel-ignored here so the root workspace (which exists to
+# run the Starlark tests under tests/) never looks inside them; each
+# example is built from its own directory as its own root.
+# =============================================================================
+
+# Example workspaces are separate Bazel roots (their own MODULE.bazel): the root workspace must not traverse them.
+examples

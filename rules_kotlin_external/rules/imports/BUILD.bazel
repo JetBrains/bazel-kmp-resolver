@@ -1,0 +1,16 @@
+# =============================================================================
+# TUTORIAL — rules/imports/BUILD.bazel: exporting the DEFAULT import rules.
+#
+# Same exports_files mechanism as rules/BUILD.bazel (see it for the
+# why-these-are-exported background): the hub repositories' generated
+# BUILD files load these bzl files from inside OTHER repositories, through
+# the canonical labels rendered by materialize.bzl — which only works if
+# the files are exported here. A consumer's REPLACEMENT bzl (their own
+# kmp_imports.bzl, passed via `*_import_bzl`) needs the same treatment in
+# its own package.
+# =============================================================================
+
+# Default import rules of the generated platform hub repositories; consumers swap them through the
+# `*_import_bzl` labels of their `kmp.install(...)` tag. Loaded from generated BUILD files of other
+# repositories: exported for cross-repo loads.
+exports_files(glob(["*.bzl"]))

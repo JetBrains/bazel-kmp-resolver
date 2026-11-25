@@ -1,0 +1,21 @@
+# =============================================================================
+# TUTORIAL — examples/wasmjs/BUILD.bazel.
+#
+# No WasmJS TOOLCHAIN exists in this workspace, so nothing here compiles
+# Kotlin to WebAssembly — that is not what the example proves. Building
+# the GENERATED target exercises everything short of it: the extension
+# ran (resolver + hermetic npm), the klib and npm tarballs downloaded
+# (integrity-verified), the http_archive repos were created, and the
+# wasmjs_import target ANALYZED — its providers computed over its klib,
+# npm_packages dict, and dependency tree.
+#
+# Building it all:    bazel build @kmp_deps_wasmjs//:org_jetbrains_kotlinx_kotlinx_datetime
+# =============================================================================
+
+# The staged, locally built resolver binary the kmp.resolver tag above points to.
+exports_files(["resolver-local"])
+
+# No WasmJS toolchain is wired here: building the generated target proves the analysis and the
+# downloads — the klib and its NPM packages:
+#
+#     bazel build @kmp_deps_wasmjs//:org_jetbrains_kotlinx_kotlinx_datetime
