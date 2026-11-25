@@ -6,11 +6,13 @@ dependencies:
   - $libs.logback.classic
   - $libs.slf4j.api
   - $libs.dependency.resolution
+  - $libs.gradle.module.metadata
   - $libs.async.processes
   - $libs.kotlinx.coroutines.core.jvm
   - $kotlin.serialization.json
 test-dependencies:
   - $kotlin.test
+  - $kotlin.reflect
   - $libs.kotlin.tooling.core
 repositories:
   - https://packages.jetbrains.team/maven/p/amper/amper

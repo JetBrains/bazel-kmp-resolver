@@ -226,62 +226,25 @@ private fun assertEqualsGradleDumps(
     fun Iterable<MultiplatformVariant>.toGradleDumpEntries():
         Map<ResolutionPlatform, List<GradleDumpEntry>> {
         return flatMap { variant ->
-            when (variant) {
-                is MultiplatformVariant.Jvm ->
-                    listOf(
-                        GradleDumpEntry(
-                            variant.platform,
-                            gav = variant.variantId.gav,
-                            hash = variant.jar.integrity,
-                        ),
-                    )
+            variant.artifacts
+                .filter { artifact ->
+                    when (artifact.type) {
+                        MultiplatformLibraryArtifact.Type.Maven.ClasspathJar,
+                        MultiplatformLibraryArtifact.Type.Maven.Klib,
+                        MultiplatformLibraryArtifact.Type.Maven.CInteropKlib,
+                        MultiplatformLibraryArtifact.Type.Maven.Aar -> true
 
-                is MultiplatformVariant.Android ->
-                    listOf(
-                        GradleDumpEntry(
-                            variant.platform,
-                            gav = variant.variantId.gav,
-                            hash =
-                                variant.aar?.integrity
-                                    ?: variant.jar?.integrity
-                                    ?: error("No aar or jar for ${variant.variantId}"),
-                        ),
-                    )
-
-                /* A redirect stands for its dependencies, whose variants produce the dump entries
-                of what the class path of a dependent holds. */
-                // is MultiplatformVariant.Redirect -> emptyList()
-
-                is MultiplatformVariant.WasmJs ->
-                    listOf(
-                        GradleDumpEntry(
-                            variant.platform,
-                            gav = variant.variantId.gav,
-                            hash = variant.klib.integrity,
-                        ),
-                    )
-
-                is MultiplatformVariant.Native ->
-                    buildList {
-                        add(
-                            GradleDumpEntry(
-                                variant.platform,
-                                gav = variant.variantId.gav,
-                                hash = variant.klib.integrity,
-                            ),
-                        )
-
-                        variant.cinteropKlibs.forEach { cinterop ->
-                            add(
-                                GradleDumpEntry(
-                                    variant.platform,
-                                    gav = variant.variantId.gav,
-                                    hash = cinterop.integrity,
-                                ),
-                            )
-                        }
+                        MultiplatformLibraryArtifact.Type.Maven.SourceJar,
+                        MultiplatformLibraryArtifact.Type.Npm -> false
                     }
-            }
+                }
+                .map { artifact ->
+                    GradleDumpEntry(
+                        variant.platform,
+                        gav = variant.variantId.gav,
+                        hash = artifact.integrity,
+                    )
+                }
         }
             .groupBy { it.resolutionPlatform }
     }
