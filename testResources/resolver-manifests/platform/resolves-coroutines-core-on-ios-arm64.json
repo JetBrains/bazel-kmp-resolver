@@ -1,0 +1,106 @@
+{
+  "askedCoordinates": [
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+  ],
+  "askedRepositories": [
+    "https://repo1.maven.org/maven2"
+  ],
+  "libraries": {
+    "org.jetbrains.kotlin:kotlin-stdlib:2.1.0": {
+      "id": "org.jetbrains.kotlin:kotlin-stdlib:2.1.0",
+      "variants": [
+        {
+          "platform": "ios_arm64",
+          "id": "org.jetbrains.kotlin:kotlin-stdlib:2.1.0",
+          "variantId": "org.jetbrains.kotlin:kotlin-stdlib:2.1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": []
+        }
+      ]
+    },
+    "org.jetbrains.kotlinx:atomicfu:0.26.1": {
+      "id": "org.jetbrains.kotlinx:atomicfu:0.26.1",
+      "variants": [
+        {
+          "platform": "ios_arm64",
+          "id": "org.jetbrains.kotlinx:atomicfu:0.26.1",
+          "variantId": "org.jetbrains.kotlinx:atomicfu-iosarm64:0.26.1",
+          "dependencies": [],
+          "exportedDependencies": [
+            "org.jetbrains.kotlin:kotlin-stdlib"
+          ],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha512-q6hU+NRTgZd0qA+gBzUQyqKIOztGgCXP1SBhbjpRBuFvu1WcA1dKN3PLMnDP3j2Wt/bfLlvc4msKX36iY90a8w==",
+              "groupId": "org.jetbrains.kotlinx",
+              "artifactId": "atomicfu-iosarm64",
+              "version": "0.26.1",
+              "urls": [
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/atomicfu-iosarm64/0.26.1/atomicfu-iosarm64-0.26.1.klib"
+              ]
+            },
+            {
+              "type": "CInteropKlib",
+              "integrity": "sha512-JRXxIoPCmAoerWxIPlzyLXQknKT1AEjmD8OEb6kxDiDDSTgOwejqziwo7yuPvKxU7ljCZW4fQgdRAr17W5f81w==",
+              "groupId": "org.jetbrains.kotlinx",
+              "artifactId": "atomicfu-iosarm64",
+              "version": "0.26.1",
+              "urls": [
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/atomicfu-iosarm64/0.26.1/atomicfu-iosarm64-0.26.1-cinterop-interop.klib"
+              ]
+            },
+            {
+              "type": "SourceJar",
+              "integrity": "sha512-+3B8ysTAWtO938STQiEyi+KZVf3fY//RekAwsDoToVR8J2+ei7uojz8jXRTFuCOsrIIKUiod1ij05hx1p2cPyw==",
+              "groupId": "org.jetbrains.kotlinx",
+              "artifactId": "atomicfu-iosarm64",
+              "version": "0.26.1",
+              "urls": [
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/atomicfu-iosarm64/0.26.1/atomicfu-iosarm64-0.26.1-sources.jar"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2": {
+      "id": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2",
+      "variants": [
+        {
+          "platform": "ios_arm64",
+          "id": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2",
+          "variantId": "org.jetbrains.kotlinx:kotlinx-coroutines-core-iosarm64:1.10.2",
+          "dependencies": [],
+          "exportedDependencies": [
+            "org.jetbrains.kotlin:kotlin-stdlib",
+            "org.jetbrains.kotlinx:atomicfu"
+          ],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha512-ujOAPZwU/UB7M1vMcmbUdqEPHpeMS3CKIGqc/9f9NvBzqPss+tBJ4XeBdiAnHJqfxnjBHFzOOjU8PT1OpJjlzg==",
+              "groupId": "org.jetbrains.kotlinx",
+              "artifactId": "kotlinx-coroutines-core-iosarm64",
+              "version": "1.10.2",
+              "urls": [
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-iosarm64/1.10.2/kotlinx-coroutines-core-iosarm64-1.10.2.klib"
+              ]
+            },
+            {
+              "type": "SourceJar",
+              "integrity": "sha512-4JN9fgX3aYH4LKXNL4g+cb6Cd0BSX6J004w3NswrEOnsjzp/Y+8RuWPN8J/B311UC2q1bhgCVYBgDHcZb1eb9w==",
+              "groupId": "org.jetbrains.kotlinx",
+              "artifactId": "kotlinx-coroutines-core-iosarm64",
+              "version": "1.10.2",
+              "urls": [
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-iosarm64/1.10.2/kotlinx-coroutines-core-iosarm64-1.10.2-sources.jar"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
