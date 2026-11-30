@@ -21,6 +21,7 @@ object TestResourceReader {
     }
 }
 
+// TODO: would be nice to mock Maven repositories to avoid real HTTP calls
 /**
  * Runs [block] with a [MultiplatformResolver] wired to the hermetic [NodeDistribution] provisioned
  * by the `node` build plugin, so the tests never depend on a node/npm installation of the host, and
