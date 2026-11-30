@@ -8,9 +8,11 @@ import kotlin.io.path.walk
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.assertDoesNotThrow
 
 // TODO: would be nice to mock Maven repositories to avoid real HTTP calls
@@ -300,6 +302,65 @@ class MultiplatformResolverTest {
     }
 
     @Test
+    @Disabled("https://github.com/JetBrains/bazel-kmp-resolver/issues/11")
+    fun `relative Gradle module file URLs are normalized and carry matching artifact metadata`() =
+        runBlocking {
+            val repositories =
+                listOf(
+                    "https://repo1.maven.org/maven2",
+                    "https://dl.google.com/dl/android/maven2",
+                )
+            val coordinates =
+                listOf(
+                    // Issue 6: `guava:33.3.1-jre` declares its `android*Elements` file with a
+                    // relative URL `../33.3.1-android/guava-33.3.1-android.jar`; resolved URLs must
+                    // be normalized without `..` segments and carry matching `33.3.1-android`
+                    // version and sources metadata
+                    "com.google.guava:guava:31.1-android",
+                    "com.google.guava:guava:33.3.1-jre",
+                )
+            val actual =
+                testMultiplatformResolver(
+                    cachePath = createTempDirectory("resolution-cache"),
+                    repositories = repositories,
+                    substitutions = emptyMap(),
+                    platforms = setOf(ResolutionPlatform.ANDROID, ResolutionPlatform.JVM),
+                    credentials = noCredentials,
+                ) { resolver ->
+                    resolver.resolve(coordinates)
+                }
+
+            val androidGuava = actual.single {
+                it.platform == ResolutionPlatform.ANDROID &&
+                    it.id.groupId == "com.google.guava" &&
+                    it.id.artifactId == "guava"
+            }
+            val classpathJar =
+                androidGuava
+                    .getArtifacts(MultiplatformLibraryArtifact.Type.Maven.ClasspathJar)
+                    .single()
+            assertEquals(
+                listOf(
+                    "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android.jar",
+                ),
+                classpathJar.urls,
+            )
+            assertEquals("33.3.1-android", classpathJar.version)
+
+            val sourceJars =
+                androidGuava.getArtifacts(MultiplatformLibraryArtifact.Type.Maven.SourceJar)
+            assertTrue(
+                sourceJars.all { sourceJar ->
+                    sourceJar.version == "33.3.1-android" &&
+                        sourceJar.urls.all { url ->
+                            ".." !in url && url.endsWith("/guava-33.3.1-android-sources.jar")
+                        }
+                },
+                "Expected normalized 33.3.1-android sources jar metadata, but got: $sourceJars",
+            )
+        }
+
+    @Test
     fun `pom packaged POM aggregator resolves for android`() = runBlocking {
         val repositories =
             listOf(
@@ -463,6 +524,70 @@ class MultiplatformResolverTest {
         )
     }
 
+    // TODO(https://github.com/JetBrains/bazel-kmp-resolver/issues/9): The resolver prunes the
+    // POM-packaged `skiko-js-wasm-runtime` archive as JVM-only. The Skiko team fixed their
+    // publication in newer skiko versions; re-enable once this is addressed.
+    @Test
+    @Disabled("https://github.com/JetBrains/bazel-kmp-resolver/issues/9")
+    fun `POM-packaged Wasm runtime archive dependency is collected for wasmjs`() = runBlocking {
+        val repositories =
+            listOf(
+                "https://repo1.maven.org/maven2",
+                "https://dl.google.com/dl/android/maven2",
+            )
+        val coordinates =
+            listOf(
+                // Issue 3: `ui-wasm-js` declares a runtime dependency on
+                // `org.jetbrains.skiko:skiko-js-wasm-runtime`, a POM-packaged `.jar` archive
+                // bundling `skiko.wasm` and `skiko.mjs` that must not be pruned as JVM-only
+                "org.jetbrains.compose.ui:ui:1.8.2",
+            )
+        val actual =
+            testMultiplatformResolver(
+                cachePath = createTempDirectory("resolution-cache"),
+                repositories = repositories,
+                substitutions = emptyMap(),
+                platforms = setOf(ResolutionPlatform.WASM_JS),
+                credentials = noCredentials,
+            ) { resolver ->
+                resolver.resolve(coordinates)
+            }
+
+        val composeUiWasm = actual.single {
+            it.platform == ResolutionPlatform.WASM_JS &&
+                it.id ==
+                    MultiplatformLibraryId(
+                        "org.jetbrains.compose.ui",
+                        "ui",
+                        "1.8.2",
+                    )
+        }
+        assertTrue(
+            "org.jetbrains.skiko:skiko-js-wasm-runtime" in
+                (composeUiWasm.dependencies + composeUiWasm.exportedDependencies),
+            "Expected Compose UI wasm_js variant to retain dependency on skiko-js-wasm-runtime",
+        )
+        val skikoRuntime =
+            assertNotNull(
+                actual.singleOrNull {
+                    it.platform == ResolutionPlatform.WASM_JS &&
+                        it.id ==
+                            MultiplatformLibraryId(
+                                "org.jetbrains.skiko",
+                                "skiko-js-wasm-runtime",
+                                "0.9.4.2",
+                            )
+                },
+                "Expected skiko-js-wasm-runtime variant to be collected for wasm_js",
+            )
+        assertTrue(
+            skikoRuntime.artifacts.any {
+                it.type != MultiplatformLibraryArtifact.Type.Maven.SourceJar
+            },
+            "Expected skiko-js-wasm-runtime to carry its runtime archive artifact, got: ${skikoRuntime.artifacts}",
+        )
+    }
+
     @Test
     fun `jvm and ios_arm64 resolution`() = runBlocking {
         val repositories =
@@ -621,6 +746,61 @@ class MultiplatformResolverTest {
                 repositories = repositories,
                 libraries = actual,
                 manifestResourceFilepath = "manifest-compose_redirects.json",
+            )
+        }
+
+    @Test
+    @Disabled("https://github.com/JetBrains/bazel-kmp-resolver/issues/10")
+    fun `android resolution with diamond version conflict and constraints succeeds`() =
+        runBlocking {
+            val repositories =
+                listOf(
+                    "https://repo1.maven.org/maven2",
+                    "https://dl.google.com/dl/android/maven2",
+                )
+            val coordinates =
+                listOf(
+                    // Issue 1: pulls `androidx.core:core` via multiple paths and dependency
+                    // constraints (`1.12.0` and `1.1.0 -> 1.12.0`), producing distinct
+                    // `MavenDependencyImpl` instances for the same resolved GAV in RUNTIME scope
+                    "androidx.compose.ui:ui:1.8.2",
+                )
+            val actual =
+                testMultiplatformResolver(
+                    cachePath = createTempDirectory("resolution-cache"),
+                    repositories = repositories,
+                    substitutions = emptyMap(),
+                    platforms =
+                        setOf(
+                            ResolutionPlatform.ANDROID,
+                            ResolutionPlatform.JVM,
+                            ResolutionPlatform.IOS_ARM64,
+                        ),
+                    credentials = noCredentials,
+                ) { resolver ->
+                    resolver.resolve(coordinates)
+                }
+
+            assertEquals(
+                setOf(
+                    ResolutionPlatform.ANDROID,
+                    ResolutionPlatform.JVM,
+                    ResolutionPlatform.IOS_ARM64,
+                ),
+                actual
+                    .filter {
+                        it.id == MultiplatformLibraryId("androidx.compose.ui", "ui", "1.8.2")
+                    }
+                    .map { it.platform }
+                    .toSet(),
+            )
+            val androidCore = actual.single {
+                it.platform == ResolutionPlatform.ANDROID &&
+                    it.id.groupId == "androidx.core" &&
+                    it.id.artifactId == "core"
+            }
+            assertTrue(
+                androidCore.getArtifacts(MultiplatformLibraryArtifact.Type.Maven.Aar).isNotEmpty(),
             )
         }
 
