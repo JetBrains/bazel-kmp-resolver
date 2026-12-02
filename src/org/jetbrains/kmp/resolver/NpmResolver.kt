@@ -203,6 +203,7 @@ internal class NpmResolver(
             runProcess(
                 workingDir = workspacePath,
                 command = command,
+                configureEnvironment = { sanitizeNpmEnvironment() },
                 outputMode = ProcessOutputMode.capture(),
                 input = ProcessInput.Empty,
             )
@@ -255,6 +256,17 @@ internal class NpmResolver(
     }
 }
 
+/** Remove inherited npm and Node settings that can change resolution or execute arbitrary code. */
+internal fun MutableMap<String, String>.sanitizeNpmEnvironment() {
+    keys.removeIf { name ->
+        name.startsWith("npm_config_", ignoreCase = true) ||
+            name.equals("NODE_OPTIONS", ignoreCase = true) ||
+            name.equals("NODE_PATH", ignoreCase = true) ||
+            name.equals("NODE_ENV", ignoreCase = true) ||
+            name.equals("NODE_TLS_REJECT_UNAUTHORIZED", ignoreCase = true)
+    }
+}
+
 private fun String.sanitizedAsDirectoryName(): String = map { c ->
     when {
         c.isLetterOrDigit() || c == '-' || c == '_' || c == '.' -> c
@@ -277,6 +289,7 @@ internal data class NpmPackageLockEntry(
     val integrity: String? = null,
     val link: Boolean = false,
     val optional: Boolean = false,
+    val inBundle: Boolean = false,
     val dependencies: Map<String, String> = emptyMap(),
     val peerDependencies: Map<String, String> = emptyMap(),
     val peerDependenciesMeta: Map<String, NpmPeerDependencyMeta> = emptyMap(),
@@ -391,8 +404,12 @@ private fun NpmPackageLockEntry.toNpmArtifactOrNull(
 ): NpmMultiplatformLibraryArtifact? {
     val resolvedUrl = resolved
     return when {
-        // workspace members (packages/*) and link entries carry no registry artifact
-        link || resolvedUrl == null || !resolvedUrl.startsWith("http") -> null
+        // Workspace members and link entries carry no registry artifact.
+        link || inBundle || !path.contains("node_modules/") -> null
+        resolvedUrl == null && optional -> null
+        resolvedUrl == null ->
+            error("[${request.variantId.gav}] package-lock.json entry $path has no resolution URL")
+        !resolvedUrl.startsWith("http") -> null
         else ->
             NpmMultiplatformLibraryArtifact(
                 name = name ?: path.substringAfterLast("node_modules/"),

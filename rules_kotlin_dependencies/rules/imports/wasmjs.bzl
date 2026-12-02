@@ -20,8 +20,8 @@ tag.
 #
 #   wasmjs_import(
 #       name = "...",
-#       klib = "@kmp_deps_..._http//file:file",
-#       npm_packages = {"js-joda-time": "@kmp_deps_npm_js_joda_time_3_2_0_http//:package", ...},
+#       klib = "@kmp_deps...._http//file:file",
+#       npm_packages = {"js-joda-time": "@kmp_deps.npm_js_joda_time_3_2_0_http//:package", ...},
 #       deps = ..., exported_deps = ...,
 #   )
 #

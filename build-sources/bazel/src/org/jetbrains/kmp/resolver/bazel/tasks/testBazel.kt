@@ -34,18 +34,17 @@ fun testBazel(
 
     runBazel(rulesDirectory, "test", "//tests/...")
 
-    val factsBehaviorScript = rulesDirectory.resolve("examples/facts-behavior.sh")
+    val factsBehaviorScript = rulesDirectory.resolve("examples/facts-behavior.py")
     check(factsBehaviorScript.isRegularFile()) {
         "The facts behavior script ${factsBehaviorScript.absolutePathString()} does not exist"
     }
-    val command =
-        when {
-            // Windows executes shell scripts through bash, when installed.
-            Platform.current().os == "windows" ->
-                listOf("bash", factsBehaviorScript.absolutePathString())
-
-            else -> listOf(factsBehaviorScript.absolutePathString())
+    val python =
+        when (Platform.current().os) {
+            "windows" -> "python"
+            else -> "python3"
         }
+    val command =
+        listOf(python, factsBehaviorScript.absolutePathString(), binary.absolutePathString())
     println("Running ${command.joinToString(" ")}")
     val exitCode =
         runProcess(

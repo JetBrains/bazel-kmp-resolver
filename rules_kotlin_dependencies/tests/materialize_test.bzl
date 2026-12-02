@@ -218,7 +218,7 @@ def _jvm_render_test_impl(ctx):
     asserts.true(env, "\":org_example_dep\"," in rendered, "dependencies point at the versionless alias")
 
     # The source jar is wired when fetched.
-    asserts.true(env, "source_jar = \"@kmp_deps_org_example_lib_jvm_1_0_sources_http//file:file\"," in rendered)
+    asserts.true(env, "source_jar = \"@kmp_deps.org_example_lib_jvm_1_0_sources_http//file:file\"," in rendered)
 
     # Versionless aliases, per umbrella library and per platform variant.
     asserts.true(env, "name = \"org_example_lib\"," in rendered)
@@ -252,7 +252,7 @@ def _wasmjs_render_test_impl(ctx):
 
     # The klib import carries the NPM packages of its embedded package.json.
     asserts.true(env, "name = \"org_example_lib_wasm_js_1_0\"," in rendered)
-    asserts.true(env, "\"js-joda-time\": \"@kmp_deps_npm_js_joda_time_3_2_0_http//:package\"," in rendered)
+    asserts.true(env, "\"js-joda-time\": \"@kmp_deps.npm_js_joda_time_3_2_0_http//:package\"," in rendered)
 
     return unittest.end(env)
 

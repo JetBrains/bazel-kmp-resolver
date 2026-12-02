@@ -12,7 +12,7 @@ the stored resolution, and nothing else."""
 #   * INVALIDATION — every input that changes the stored VALUE changes
 #     the key: the resolver binary's sha256 (the fix for intellij's
 #     hand-bumped "resolution.v39"), each declaration field, the install
-#     name, and — for wasmjs — the hermetic Node version.
+#     name, and — for wasmjs — the pinned Node.js/npm archives.
 # And the schema constants must appear in the key, so key-composition
 # changes invalidate old entries.
 #
@@ -82,9 +82,10 @@ def _invalidation_test_impl(ctx):
     # Another install resolves under its own key.
     asserts.true(env, base != resolution_fact_key(_install(name = "other_deps"), "sha-1"), "the install name is in the key")
 
-    # The hermetic Node.js of a `wasmjs` resolution is in the key.
-    wasmjs = resolution_fact_key(_install(platforms = ["wasmjs"]), "sha-1", "v22.22.2")
-    asserts.true(env, wasmjs != resolution_fact_key(_install(platforms = ["wasmjs"]), "sha-1", "v24.1.0"), "the node version is in the key")
+    # The pinned Node.js/npm distribution is in the wasmjs key.
+    install = _install(platforms = ["wasmjs"])
+    wasmjs = resolution_fact_key(install, "sha-1", ["22.22.2", [["linux-x64", "node-sha-1"]]])
+    asserts.true(env, wasmjs != resolution_fact_key(install, "sha-1", ["22.22.2", [["linux-x64", "node-sha-2"]]]))
 
     return unittest.end(env)
 

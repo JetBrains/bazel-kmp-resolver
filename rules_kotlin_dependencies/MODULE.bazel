@@ -40,43 +40,21 @@ module(
     # `local_path_override` instead.)
     name = "rules_kotlin_dependencies",
     version = "0.5.0",
+    bazel_compatibility = [">=9.0.0"],
 )
 
-# -----------------------------------------------------------------------------
-# Hermetic Node.js/npm
-#
-# The resolver needs Node.js and npm when an install resolves the `wasmjs`
-# platform: a wasmjs klib embeds a package.json whose NPM dependency closure
-# the resolver resolves with npm. Instead of using whatever Node is installed
-# on the machine, a pinned distribution is downloaded — "hermetic", in Bazel
-# jargon: the build depends on nothing outside itself.
-#
-# `use_extension` runs the module extension named "node" from rules_nodejs,
-# which generates one repository per host OS/arch, each holding a pinned Node
-# distribution. `use_repo` then makes those repositories visible BY NAME: a
-# module extension's generated repositories are invisible to later code unless
-# some module use_repo's them — and rules/resolver.bzl references them later,
-# through labels like "@nodejs_darwin_arm64//:bin/nodejs/bin/node".
-#
-# Gradle lens: like toolchain provisioning, but materialized as plain
-# repositories referenced by label rather than resolved through a toolchain
-# mechanism.
-#
-# The Node version is rules_nodejs's default; a root module can add its own
-# `node.toolchain(node_version = "...")` tag, which wins over ours.
-# -----------------------------------------------------------------------------
-bazel_dep(name = "rules_nodejs", version = "6.7.4")
-
-node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+# Only local resolver pins use this prebuilt checksum tool.
+bazel_dep(name = "bazel_lib", version = "3.8.0")
+coreutils = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains")
+coreutils.coreutils(version = "0.9.0")
 use_repo(
-    node,
-    # One repository per host; `amd64` is Node's spelling of x64.
-    "nodejs_darwin_amd64",
-    "nodejs_darwin_arm64",
-    "nodejs_linux_amd64",
-    "nodejs_linux_arm64",
-    "nodejs_windows_amd64",
-    "nodejs_windows_arm64",
+    coreutils,
+    "coreutils_darwin_amd64",
+    "coreutils_darwin_arm64",
+    "coreutils_linux_amd64",
+    "coreutils_linux_arm64",
+    "coreutils_windows_amd64",
+    "coreutils_windows_arm64",
 )
 
 # -----------------------------------------------------------------------------
@@ -98,21 +76,17 @@ bazel_dep(name = "rules_java", version = "9.9.0")
 # The tests under tests/ use bazel_skylib's `unittest` framework. Its test
 # rules execute a generated test script through the bash and cmd toolchains
 # registered below — that registration is the only reason these toolchains are
-# here: the tests need a shell to run in, on every OS.
+# here: the tests need a shell to run in, on every OS. Both the framework and
+# registrations are development-only because they are only used by this
+# module's own test targets.
 #
-# Why NOT a dev dependency: a `dev_dependency = True` bazel_dep exists only
-# when this module is the ROOT of the build. When a consumer depends on
-# rules_kotlin_dependencies, the edge disappears and the `@bazel_skylib`
-# repositories are not part of the consumer's build at all. `register_toolchains`,
-# however, is transitive and unconditional: every consumer's
-# analysis resolves `@bazel_skylib//toolchains/...` labels — and would fail
-# with "No repository visible as '@bazel_skylib'" if the dependency were
-# dev-only. (Exactly how this was learned.) Only our tests use skylib, but the
-# dependency must still be a regular one.
+# `dev_dependency = True` on both declarations keeps test-only repositories
+# and toolchains out of consumers' module graphs.
 # -----------------------------------------------------------------------------
-bazel_dep(name = "bazel_skylib", version = "1.8.2")
+bazel_dep(name = "bazel_skylib", version = "1.8.2", dev_dependency = True)
 
 register_toolchains(
     "@bazel_skylib//toolchains/unittest:cmd_toolchain",
     "@bazel_skylib//toolchains/unittest:bash_toolchain",
+    dev_dependency = True,
 )

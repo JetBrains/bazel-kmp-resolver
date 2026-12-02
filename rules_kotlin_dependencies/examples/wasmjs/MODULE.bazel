@@ -7,9 +7,8 @@
 # (the klib's embedded package.json closure is resolved with npm), and
 # the generated hub's wasmjs_import targets carry `npm_packages` dicts
 # pointing at http_archive repositories of the npm tarballs. This
-# extension setup pins no Node version — the rules_nodejs default applies
-# (a root module could add `node.toolchain(...)`; see MODULE.bazel of the
-# rules module).
+# example uses the extension's default Node.js/npm pin. Set `node_version`
+# and `node_sha256` on the resolver tag to select a different distribution.
 # =============================================================================
 
 bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")

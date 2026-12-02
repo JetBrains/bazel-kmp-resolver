@@ -11,30 +11,29 @@ carrying everything that determines the stored value — the fact key, built in 
 
 - the facts schema and manifest schema versions,
 - the install's name, artifacts, platforms, repositories, substitutions, npm overrides, npm registry,
-- the sha256 of the resolver binary used (release pin, or computed from a local binary),
-- the hermetic Node.js version, for installs resolving `wasmjs`.
+- the release version and all declared resolver checksums, or the host and label of the local binary,
+- the pinned Node.js version and archive checksums, including bundled npm, for `wasmjs`.
 
-The value is the resolver's manifest JSON, rendered into the per-platform hub repositories.
+The value holds the resolver's manifest JSON, rendered into the per-platform hub repositories.
+A local fact stores the manifest under the binary's SHA-256 and requires a matching digest on reuse.
 
 ## When the resolver runs again
 
-Exactly when the key changes: a dependency definition changes, the resolver binary changes (a
-release upgrade, or a rebuilt `resolver-local`), the Node.js version changes (for `wasmjs`), or the
-key's schema constants change. Materialization-only settings — `fetch_sources`, the import-rule
-labels — and credentials are not key inputs: changing them re-renders the repositories without
-re-resolving.
+A changed dependency declaration, tool pin, local binary, or schema can cause a fact miss. Bazel
+watches the selected local binary and computes its checksum with the pinned Coreutils executable. A release
+fact hit uses the manifest directly, with no resolver or Node.js/npm download or execution.
+`fetch_sources`, import-rule labels, and credentials can change independently of the resolution fact.
 
 ## What survives what
 
-- `bazel clean`, `bazel clean --expunge`: facts survive, they live in the lockfile. (`--expunge`
-  additionally deletes the resolver's download cache in `<output_base>/kmp-resolver-cache`.)
-- Extension code changes: facts are *not* invalidated; the key's schema constants cover value-shape
-  changes, and a hard break is available through the `facts_version` parameter of the
-  `module_extension` declaration.
-- Deleting `MODULE.bazel.lock`: everything re-resolves.
+- `bazel clean`, `bazel clean --expunge`: facts survive in the lockfile. A fact miss resolves against the
+  configured repositories with a fresh Maven cache in the extension's working directory.
+- Extension code changes keep existing facts. Key schema changes invalidate them.
+- Delete `MODULE.bazel.lock` and run `bazel clean --expunge` to clear both the workspace and Bazel's
+  hidden lockfile copies.
 
 ## Hosts
 
-Each host pins (or builds) its own resolver binary, so its sha256 — and thus its fact key — differs
-per host: hosts resolve independently. The resolutions themselves are host-independent, so a
-lockfile produced on one host can be shared with another.
+Bazel tracks extension evaluations separately for each OS and architecture. A released resolver
+uses one fact key across hosts that declare the same version and checksum map. List the checksums
+for every host that uses the release. Local resolver facts are identified by the binary contents.

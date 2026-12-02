@@ -37,7 +37,7 @@ deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 
 | attr | type | default | |
 |---|---|---|---|
-| `name` | string | `"kmp_deps"` | Prefixes the generated repositories: `<name>_<platform>` hubs (e.g. `kmp_deps_jvm`), artifact repositories behind them. Installs with distinct names resolve independently. |
+| `name` | string | `"kmp_deps"` | Prefixes generated repositories: `<name>_<platform>` hubs (e.g. `kmp_deps_jvm`) and artifact repositories. Artifact repository names separate the install prefix with a dot, so names such as `a_b` with group `c` and `a` with group `b_c` stay distinct. |
 | `artifacts` | string list | required | `group:artifact:version` coordinates, optional `bom:` prefix. An empty list generates empty repositories, without resolving. |
 | `platforms` | string list | required | `jvm`, `android`, `wasmjs`, or a konan target (`ios_arm64`, `macos_arm64`, ...). One hub repository per platform, same target names in each. |
 | `repositories` | string list | required | Maven repository URLs, in lookup order. |
@@ -64,10 +64,15 @@ kmp.resolver(local_macos_arm64 = "//:resolver-local")
 |---|---|
 | `version` | Released bazel-kmp-resolver version; assets are `bazel-kmp-resolver-<os>-<arch>` binaries. |
 | `sha256` | Asset checksums keyed `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, optionally `windows-arm64` (reuses the x64 asset). |
-| `local_linux_x64` ... `local_windows_x64` | Label of a locally built binary (`./kotlin do buildNativeImage` in the resolver checkout); its sha256 is computed with `sha256sum`/`shasum`/`certutil`. |
+| `node_version` | Optional Node.js version for `wasmjs`, default `22.22.2`. A custom version requires `node_sha256`. |
+| `node_sha256` | Checksums for the official Node.js distribution archives, keyed like `sha256`. Pin the hosts you build on; Linux uses `.tar.xz`, macOS `.tar.gz`, and Windows `.zip`. Windows ARM64 uses the native ARM64 archive. |
+| `local_linux_x64` ... `local_windows_x64` | Label of a locally built binary (`./kotlin do buildNativeImage` in the resolver checkout); Bazel watches the binary and computes its SHA-256 using pinned Coreutils. |
 
 Local labels win over the release for the host. See `examples/stage-local-resolver.sh` for the
-intended flow.
+intended flow. The previous `rules_nodejs` root-module `node.toolchain(node_version = ...)` override
+no longer selects Node for KMP resolution. To customize Node, set `node_version` and its matching
+`node_sha256` on `kmp.resolver`; otherwise the resolver uses its pinned Node.js `22.22.2` distribution
+with bundled npm.
 
 ## Generated targets
 
@@ -87,23 +92,43 @@ Per `<name>_<platform>` hub, per resolved library:
 ## Caching
 
 Resolutions are cached in `MODULE.bazel.lock` through module extension facts: see [facts.md](facts.md).
-The resolver's download cache lives in `<output_base>/kmp-resolver-cache`; `bazel clean --expunge`
-deletes it. Neither changes the resolution.
+On a fact miss, the resolver uses a fresh Maven cache in the extension's working directory.
+Bazel caches the resulting artifact downloads by integrity.
 
 ## Credentials
 
-Private repositories authenticate through `NETRC` (basic auth) or a Bazel credential helper, forwarded
-through the `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`)
-environment variable:
+Private Maven repositories are accessed by two HTTP clients: the resolver queries metadata and
+downloads artifacts while making the resolution, then Bazel's generated `http_file` repositories fetch
+the artifacts needed by the build. Configure credentials for both clients. A Bazel credential helper
+can serve both; the resolver setting below forwards helper configuration to the resolver, while Bazel's
+own `--credential_helper` flag authenticates the later repository downloads.
 
-```starlark
+For example, point both settings at the same helper and scope it to the private repository host:
+
+```text
 # bazelrc
-common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper
+common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=repo.example.com=%workspace%/tools/credential-helper
+common --credential_helper=repo.example.com=/absolute/path/to/credential-helper
 ```
 
-`[scope=]path` entries separated by `;`, like Bazel's `--credential_helper`; `..._TIMEOUT` and
-`..._CACHE_DURATION` counterparts follow Bazel's duration syntax. Credentials are not resolution
-inputs: changing them does not re-resolve.
+`RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` is a resolver-specific environment setting passed with
+`--repo_env`. It accepts Bazel-style `[scope=]path` entries separated by `;`; `%workspace%` in a helper
+path expands to the root module's directory. The legacy `KMP_RESOLVER_CREDENTIAL_HELPER` spelling is
+also accepted, and the `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_TIMEOUT` and
+`RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_CACHE_DURATION` settings accept Bazel duration values
+such as `10s` and `30m`.
+
+The regular Bazel `--credential_helper` flag takes one `[scope=]path` per occurrence and applies to
+Bazel repository downloads such as `http_file`; use an absolute executable path there. Both settings
+use the Bazel/EngFlow credential-helper protocol: run `<helper> get`, send `{"uri":"https://..."}` on
+stdin, and read a JSON response whose `headers` maps header names to arrays of values. The response may
+include `expires` as an RFC 3339 timestamp. Use a separate setting for each client because the resolver
+cannot read Bazel command-line flags directly; module extensions only receive environment variables
+explicitly passed with `--repo_env`.
+
+Alternatively, the resolver reads `NETRC` (basic authentication only) when it is passed through
+`--repo_env=NETRC=...`; Bazel's built-in repository downloads also support netrc authentication. The
+credentials are not resolution-fact inputs, so changing them does not force a new dependency resolution.
 
 ## Pluggable import rules
 
@@ -129,11 +154,12 @@ input, so the task graph builds the resolver with the toolchain's own incrementa
 `buildNativeImage` task first — a full GraalVM build when the resolver sources changed, a no-op when
 it is up to date — before the Bazel side runs against it.
 
-- `./kotlin do testBazel` — the Starlark unit tests of the rules plus the facts caching behavior of
-  the `kmp` extension, against the freshly built resolver.
+- `./kotlin do testBazel` runs the Starlark tests and a Python 3 integration test against a local
+  private Maven repository. The test exercises both credential helpers, a republished JAR, strict
+  offline lockfile reuse, and invalidation after replacing the local resolver.
 - `./kotlin do buildBazel` — the module workspace and every example workspace built, each platform's
   resolution, downloads, and import-rule wiring exercised.
 
 The pieces run directly: `./kotlin do buildNativeImage`, `examples/stage-local-resolver.sh` to stage
 the local binary into the examples, `bazel test //tests/...` and `bazel build` of the targets named in
-each example's `BUILD.bazel`, and `examples/facts-behavior.sh`.
+each example's `BUILD.bazel`, and `python3 examples/facts-behavior.py`.

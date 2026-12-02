@@ -11,9 +11,8 @@
     kmp.resolver(version = "0.5.0", sha256 = {"macos-arm64": "...", ...})
     use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
 
-Resolutions are cached through module extension facts keyed by the inputs and the resolver binary's
-sha256: the resolver runs again only when either changes. The import rules instantiated in the hub
-repositories are pluggable through the `*_import_bzl` labels of the install tag.
+Resolution facts are keyed by the install inputs, resolver pin, and Node.js/npm pin for wasmjs.
+The hub repositories use the import rules selected through the install tag's `*_import_bzl` labels.
 """
 
 # =============================================================================
@@ -57,17 +56,15 @@ repositories are pluggable through the `*_import_bzl` labels of the install tag.
 #
 # THE ORCHESTRATION (_kmp_extension_impl), step by step:
 #   1. read and validate the tags,
-#   2. touch the import-rule files (watched inputs — see below),
-#   3. default to one empty install when the root declared none (so a
+#   2. default to one empty install when the root declared none (so a
 #      `use_repo` never dangles),
-#   4. acquire the resolver binary — only if anything actually resolves —
-#      and the hermetic Node.js, only for wasmjs,
-#   5. per install: fact key → cache hit: reuse the stored manifest JSON;
-#      miss: run the resolver and record the fact,
-#   6. decode the manifest, register the artifact repositories,
+#   3. identify the resolver and, for wasmjs, the Node.js/npm distribution,
+#   4. per install: fact key → cache hit: reuse the stored manifest JSON;
+#      miss: acquire the tools, run the resolver, and record the fact,
+#   5. decode the manifest, register the artifact repositories,
 #      render + instantiate one hub repository per platform,
-#   7. return extension_metadata: the direct-deps bookkeeping plus the
-#      fresh facts.
+#   6. return extension_metadata: the direct-deps bookkeeping plus the
+#      resolution facts in use.
 # =============================================================================
 
 load(":facts.bzl", "EMPTY_RESOLUTION_JSON", "resolution_fact_key")
@@ -75,9 +72,11 @@ load(":manifest.bzl", "PLATFORMS", "decode")
 load(":materialize.bzl", "deps_repository_name", "kmp_deps_repository", "materialize_resolution", "render_build_file")
 load(":naming.bzl", "maven_coordinate_parts", "maven_module_id", "validate_maven_module_id")
 load(":repositories.bzl", "register_artifact_repositories")
-load(":resolver.bzl", "node_tooling", "node_version", "resolve_fresh", "resolver_binary")
+load(":resolver.bzl", "host_key", "node_pin", "node_tooling", "resolve_fresh", "resolver_binary", "resolver_local_labels", "resolver_pin", "resolver_release_pin")
 
 _DEFAULT_INSTALL_NAME = "kmp_deps"
+_INSTALL_NAME_INITIAL_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+_INSTALL_NAME_ALLOWED_CHARS = _INSTALL_NAME_INITIAL_CHARS + "._-"
 
 # -----------------------------------------------------------------------------
 # _read_tags(module_ctx) — collect and validate the tags of the whole module
@@ -139,8 +138,9 @@ def _read_tags(module_ctx):
 # no user-declared identity of their own until the name check passes).
 #
 # THE CHECKS, each with its reason:
-#   * name charset — the name becomes a REPOSITORY name prefix; the charset
-#     (alnum plus `_.+-`) is chosen so no sanitization is needed later.
+#   * name charset — the name becomes an apparent repository-name prefix;
+#     accept Bazel's exact user-provided repository-name syntax: ASCII letters
+#     or digits first, then ASCII letters, digits, `_`, `.`, or `-`.
 #     `name.elems()` iterates characters — Starlark strings are NOT
 #     iterable, `.elems()` is the explicit loop form (a `for c in name`
 #     ported from intellij's Python-flavored code did not survive
@@ -178,8 +178,8 @@ def _validated_install(module_ctx, tag, index):
     what = "kmp.install(...) tag #%s" % index
 
     name = tag.name if tag.name else _DEFAULT_INSTALL_NAME
-    if not name or not all([char.isalnum() or char in "_.+-" for char in name.elems()]):
-        fail("%s has name %r usable only with characters, digits, `_`, `.`, `+`, and `-`." % (what, name))
+    if not name or name[0] not in _INSTALL_NAME_INITIAL_CHARS or not all([char in _INSTALL_NAME_ALLOWED_CHARS for char in name.elems()]):
+        fail("%s has name %r; Bazel repository names must start with an ASCII letter or digit and use only ASCII letters, digits, `_`, `.`, and `-`." % (what, name))
 
     platforms = tag.platforms
     if not platforms:
@@ -234,48 +234,19 @@ def _validate_coordinate(what, coordinate):
     maven_coordinate_parts(stripped)
 
 # -----------------------------------------------------------------------------
-# _watched_import_rules(module_ctx, installs) — register the import-rule
-# bzl files as watched inputs of this evaluation.
-#
-# Bazel tracks what an extension reads through the ctx APIs it calls;
-# module_ctx.path(label) both resolves a label to a filesystem path AND
-# makes that file a tracked INPUT of the evaluation — the extension
-# re-runs when the file changes. Touching the import rules here (the
-# defaults and every custom label) therefore re-runs the extension on
-# their edits. That re-run is CHEAP by design: the import-rule labels are
-# deliberately NOT part of the fact key (they never change what the
-# resolver computes — facts.bzl), so the stored resolutions are reused
-# and only the hub repositories re-render with the new labels.
-# -----------------------------------------------------------------------------
-def _watched_import_rules(module_ctx, installs):
-    """The import rule labels, one struct per install, their files watched so that editing them
-    re-renders the hub repositories (facts are hit, the resolver does not re-run)."""
-    watched = {}
-    for install in installs:
-        for kind in ["jvm", "android", "klib", "wasmjs"]:
-            label = getattr(install.import_rules, kind)
-            # `getattr` reads a struct field by COMPUTED name — dot syntax
-            # takes only literals. The str(label) dedup keeps repeated
-            # labels (every install using the defaults) to one touch.
-            if str(label) not in watched:
-                watched[str(label)] = module_ctx.path(label)
-    return watched
-
-# -----------------------------------------------------------------------------
 # _kmp_extension_impl(module_ctx) — THE extension implementation. Runs once
 # per evaluation (lazily, see the file banner); its return value is the
 # extension's metadata, and its side effects are the generated
 # repositories. Step numbers below match the banner walkthrough.
 # -----------------------------------------------------------------------------
 def _kmp_extension_impl(module_ctx):
-    # 1-2. Validated tags; import-rule files watched.
+    # 1. Validate the tags.
     installs, resolver_tag = _read_tags(module_ctx)
-    _watched_import_rules(module_ctx, installs)
 
     # Without any kmp.install(...) tag, every platform of the default install still gets an empty
     # repository so that no `use_repo` dangles.
     #
-    # 3. WHY an empty install instead of nothing: evaluation is lazy but
+    # 2. WHY an empty install instead of nothing: evaluation is lazy but
     # `use_repo(kmp, "kmp_deps_jvm")` still declares the NAME, and a build
     # referencing it must find a repository. The synthetic install resolves
     # nothing (empty artifacts → the canned empty manifest) yet generates
@@ -301,50 +272,68 @@ def _kmp_extension_impl(module_ctx):
             is_dev = not module_ctx.root_module_has_non_dev_dependency,
         )]
 
-    # 4. Acquire the resolver binary — only when something actually
-    # resolves — and the hermetic Node.js, only when an install resolves
-    # wasmjs (its npm tooling resolves the klibs' embedded package.json
-    # closure). Forgetting the resolver tag with non-empty artifacts fails
-    # here with instructions for both pin modes.
     installs_with_artifacts = [install for install in installs if install.artifacts]
-    binary = None
-    node = None
-    node_ver = None
+    pin = None
+    node_distribution = None
+    release_identity = None
+    local_labels = {}
+    host = None
     if installs_with_artifacts:
         if resolver_tag == None:
             fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local_<host> binary label.")
-        binary = resolver_binary(module_ctx, resolver_tag)
+        host = host_key(module_ctx)
+        local_labels = resolver_local_labels(resolver_tag)
+        pin = resolver_pin(module_ctx, resolver_tag, host, local_labels.get(host))
+        if pin.local_path == None:
+            release_identity = pin.identity
+        elif resolver_tag.version and resolver_tag.sha256:
+            release_identity = resolver_release_pin(resolver_tag).identity
         if any(["wasmjs" in install.platforms for install in installs_with_artifacts]):
-            node = node_tooling(module_ctx)
-            node_ver = node_version(module_ctx, node.node)
+            node_distribution = node_pin(resolver_tag, host)
 
+    binary = None
+    node = None
     facts = {}
     direct_repository_names = []
     dev_repository_names = []
     for install in installs:
-        # 5. THE FACTS CYCLE (rules/facts.bzl has the model): build the
-        # key; a hit reuses the stored manifest JSON verbatim — the
-        # resolver does not run; a miss runs it and records the manifest
-        # as a fact for this key. Node's version enters the key only for
-        # wasmjs installs; other installs' keys must not shift with Node.
         if not install.artifacts:
             resolution_json = EMPTY_RESOLUTION_JSON
         else:
-            # The hermetic Node.js resolving the klibs' NPM closure is part of the key of `wasmjs`
-            # resolutions: a change of npm may change the resolution.
             wants_node = "wasmjs" in install.platforms
-            fact_key = resolution_fact_key(
-                install,
-                binary.sha256,
-                node_ver if wants_node else None,
-            )
-            if fact_key in module_ctx.facts:
-                resolution_json = module_ctx.facts[fact_key]
-            else:
-                resolution_json = resolve_fresh(module_ctx, install, binary, node if wants_node else None)
-                facts[fact_key] = resolution_json
+            node_identity = node_distribution.identity if wants_node else None
 
-        # 6. Decode → artifact repositories → hub repositories, all per
+            # Keep facts from other hosts for this install's current pins.
+            release_key = None
+            if release_identity != None:
+                release_key = resolution_fact_key(install, release_identity, node_identity)
+                if release_key in module_ctx.facts:
+                    facts[release_key] = module_ctx.facts[release_key]
+            local_key = None
+            for local_host, label in local_labels.items():
+                key = resolution_fact_key(install, ["local", local_host, str(label)], node_identity)
+                if local_host == host:
+                    local_key = key
+                elif key in module_ctx.facts:
+                    facts[key] = module_ctx.facts[key]
+
+            if local_key == None:
+                resolution_json = facts.get(release_key)
+            else:
+                resolution_json = module_ctx.facts.get(local_key, {}).get(pin.sha256)
+
+            if resolution_json == None:
+                if binary == None:
+                    binary = resolver_binary(module_ctx, pin)
+                if wants_node and node == None:
+                    node = node_tooling(module_ctx, node_distribution)
+                resolution_json = resolve_fresh(module_ctx, install, binary, node if wants_node else None)
+            if local_key == None:
+                facts[release_key] = resolution_json
+            else:
+                facts[local_key] = {pin.sha256: resolution_json}
+
+        # 5. Decode → artifact repositories → hub repositories, all per
         # the layers described in rules/repositories.bzl and
         # rules/materialize.bzl. The hub repositories are instantiated
         # here as kmp_deps_repository(...) calls — repository_rule
@@ -365,45 +354,42 @@ def _kmp_extension_impl(module_ctx):
                     install.import_rules,
                 ),
             )
-        # 7a. Partition the hub names by the install's dev-ness.
+        # 6a. Partition the hub names by the install's dev-ness.
         if install.is_dev:
             dev_repository_names.extend(install_repository_names)
         else:
             direct_repository_names.extend(install_repository_names)
 
-    # 7b. extension_metadata, the extension's return value:
+    # 6b. extension_metadata, the extension's return value:
     #   * root_module_direct_deps / ..._dev_deps — which generated repos
     #     the ROOT module uses, split by dev-ness. Bookkeeping that lets
     #     `bazel mod tidy` verify the root's `use_repo` list and warn
     #     about unused/misclassified entries; it does not change what
     #     builds, only what tooling can prove about the module.
-    #   * facts — only the FRESH resolutions of THIS evaluation. Bazel
-    #     shallow-merges facts across evaluations, and unchanged keys keep
-    #     their stored values, so cache hits simply do not appear here.
+    #   * reproducible — Bazel's strict lockfile mode can reevaluate the
+    #     repositories on a new host and rejects changes to the facts.
+    #   * facts — both fresh resolutions and reused manifests. Bazel
+    #     replaces the prior fact dictionary on each evaluation.
     return module_ctx.extension_metadata(
         root_module_direct_deps = direct_repository_names,
         root_module_direct_dev_deps = dev_repository_names,
+        reproducible = True,
         facts = facts,
     )
 
 # =============================================================================
 # THE DECLARATION — `module_extension(...)`. This is what MODULE.bazel's
-# use_extension names. Three parts:
+# use_extension names. Two parts:
 #   * implementation — the function above,
 #   * tag_classes — the DSL surface: each tag_class is one tag name with
 #     its attribute schema. Bazel validates tags against this schema when
 #     MODULE.bazel is parsed, BEFORE any code here runs — wrong types or
 #     missing mandatory attrs fail with Bazel's own messages, so the
 #     checks in _validated_install can stay semantic,
-#   * facts_version — bumping this number discards EVERY stored fact of
-#     this extension: the hard reset lever for changes no fact key can
-#     express (e.g. this file's orchestration itself changing meaning).
 #
-# Deliberately NOT set: os_dependent / arch_dependent. Facts are not
-# persisted at all for host-dependent extensions (rules/facts.bzl), and
-# the extension is host-INdependent by design: it resolves for every
-# platform regardless of the host, so a Linux CI machine and a macOS
-# laptop share the same lockfile facts.
+# Bazel keeps separate evaluation entries for each host so the selected
+# local binary and its file watch cannot be reused on a different host.
+# Facts are scoped to the extension and release fact keys are host-independent.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -417,6 +403,8 @@ def _kmp_extension_impl(module_ctx):
 # -----------------------------------------------------------------------------
 kmp = module_extension(
     implementation = _kmp_extension_impl,
+    os_dependent = True,
+    arch_dependent = True,
     tag_classes = {
         "install": tag_class(attrs = {
             "name": attr.string(
@@ -488,8 +476,17 @@ kmp = module_extension(
             "sha256": attr.string_dict(
                 doc = """sha256 checksums of the resolver release assets, keyed by `linux-x64`,
                 `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, and optionally `windows-arm64`
-                (which reuses the x64 asset). Required with [version]: the pin makes upgrades reviewable and
-                is part of the resolution facts key.""",
+                (which reuses the x64 asset). Required with [version]. Specify the same set of checksums
+                on every host to share resolution facts.""",
+            ),
+            "node_version": attr.string(
+                doc = """Node.js release used with its bundled npm for wasmjs resolutions. Defaults to the
+                version pinned by this extension. Overrides are declared on this tag.""",
+            ),
+            "node_sha256": attr.string_dict(
+                doc = """Official Node.js distribution archive checksums for an override, keyed like
+                [sha256]. Use .tar.xz for Linux, .tar.gz for macOS, and .zip for Windows.
+                For Windows ARM64, use the native ARM64 Node.js archive.""",
             ),
             "local_linux_arm64": attr.label(
                 doc = "Development: label of a locally built resolver binary for this host.",
@@ -508,7 +505,6 @@ kmp = module_extension(
             ),
         }),
     },
-    facts_version = 1,
     doc = """
       Kotlin Multiplatform dependency extension, the `rules_jvm_external` `maven.install` counterpart
       for KMP dependencies: resolves [artifacts] against [repositories] per [platform].
@@ -519,13 +515,13 @@ kmp = module_extension(
       `http_archive` rules. Libraries without a platform artifact redirect to their dependencies.
 
       Resolutions are cached in MODULE.bazel.lock through module extension facts, keyed by the
-      install's declarations, the resolver binary's sha256, and — for `wasmjs` — the hermetic Node.js
-      version; deleting the lock file re-resolves everything.
+      install's declarations, the resolver pin, and the Node.js/npm archive pins for `wasmjs`.
 
-      Private repositories authenticate through `NETRC` or a Bazel credential helper, configured
-      through `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`):
-      `[scope=]path` entries separated by `;`, `%workspace%` standing for the workspace root, e.g.
-      `common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.
-      The `..._TIMEOUT` and `..._CACHE_DURATION` counterparts follow Bazel's duration syntax.
+      For private repositories, the resolver uses `NETRC` or its credential helper setting, for
+      example `common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.
+      The setting accepts `[scope=]path` entries separated by `;` and also recognizes
+      `KMP_RESOLVER_CREDENTIAL_HELPER`. Its `..._TIMEOUT` and `..._CACHE_DURATION` counterparts use
+      Bazel's duration syntax. Configure Bazel's own `--credential_helper=[scope=]path` for the
+      artifact downloads performed after resolution.
     """,
 )

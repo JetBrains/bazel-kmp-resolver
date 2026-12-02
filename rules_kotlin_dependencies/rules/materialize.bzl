@@ -182,7 +182,7 @@ def materialize_resolution(install_name, resolution, platform, fetch_sources):
 #           listed for their own targets), else "klib_group".
 #
 # Artifact labels come from rules/repositories.bzl — they point INTO the
-# artifact layer (`@<install>_..._http//file:file`); dependency labels are
+# artifact layer (`@<install>...._http//file:file`); dependency labels are
 # resolved through the versionless name registry built by the caller.
 # -----------------------------------------------------------------------------
 def _materialized_target(install_name, library_id, variant, platform, fetch_sources, target_names, target_names_by_module):

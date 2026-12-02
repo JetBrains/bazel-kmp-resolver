@@ -4,9 +4,9 @@ Fresh resolutions are stored in `module_ctx.facts` keyed by [resolution_fact_key
 evaluation with the same key reuses the stored manifest JSON without running the resolver. Facts
 live in `MODULE.bazel.lock`, survive `bazel clean`, and are not invalidated by extension code
 changes, so the key itself carries everything that determines the stored value: the schema
-constants, the install's name and inputs, the resolver binary's sha256, and — for `wasmjs`
-installs — the hermetic Node.js version. `fetch_sources`, the import-rule labels, and credentials
-are deliberately not key inputs: they never change what the resolver computes.
+constants, the install's name and inputs, the resolver pin, and the Node.js/npm archive pins
+for `wasmjs`. `fetch_sources`, import rule labels, and credentials affect downloads or
+materialization.
 """
 
 # =============================================================================
@@ -30,19 +30,15 @@ are deliberately not key inputs: they never change what the resolver computes.
 # fingerprint.
 #
 # THE RULE THE KEY MUST OBEY: facts are NOT invalidated when the extension's
-# CODE changes — only when the key changes or `facts_version` is bumped. So
+# CODE changes — only when the key changes. So
 # the key must carry everything that determines the stored value:
 #   * the two schema constants below — our own code/version pins,
 #   * everything the user declared (the install's inputs),
-#   * the sha256 of the resolver BINARY (the fix for the inherited weakness:
-#     intellij's vendored kmp.bzl hardcoded a "resolution.v39" constant that
-#     someone had to bump by hand whenever resolver behavior changed —
-#     forget once and you serve stale resolutions. A binary's sha256 cannot
-#     be forgotten: a new release or a rebuilt local binary changes it, and
-#     every cached resolution under that binary invalidates itself),
-#   * the hermetic Node.js version, for wasmjs installs only — npm resolves
-#     the klibs' embedded package.json closure, so a different npm may pick
-#     different package versions.
+#   * the resolver release version and all declared checksums, or the host
+#     and label for a local resolver. Each local fact stores the manifest under
+#     the SHA-256 of the local binary, which is checked before reuse.
+#   * the Node.js version and archive checksums, for wasmjs installs.
+#     The archives include npm, which resolves the klibs' npm dependencies.
 #
 # WHAT IS DELIBERATELY *NOT* IN THE KEY — things that never change what the
 # resolver computes:
@@ -51,22 +47,16 @@ are deliberately not key inputs: they never change what the resolver computes.
 #   * the import-rule labels — which rules the generated BUILD files load,
 #   * credentials — auth changes what you may DOWNLOAD, never what the
 #     resolution IS.
-# Their changes still re-render repositories (watched inputs and re-run of
-# the extension, see rules/extensions.bzl) — just without re-resolving.
+# Bazel loads the chosen import rules from the generated hub's BUILD file.
 #
-# TWO SUBTLETIES LEARNED THE HARD WAY:
-#   * facts are not persisted at all for os/arch-dependent extensions —
-#     which is why the kmp extension is deliberately host-independent, like
-#     intellij's,
-#   * facts from different evaluations are shallowly merged — each key must
-#     uniquely determine its value; ours do, since every semantic input is
-#     part of the key.
+# Bazel stores facts by extension ID, separate from the per-host extension
+# evaluations. An evaluation returns the facts it wants to keep.
 # =============================================================================
 
 # The version of the FACT KEY itself. Bump when the key's composition changes
 # (a field added or removed): old keys then simply never match again, and
 # everything re-resolves once.
-RESOLUTION_FACTS_SCHEMA = "rules_kotlin_dependencies.resolution.v1"
+RESOLUTION_FACTS_SCHEMA = "rules_kotlin_dependencies.resolution.v2"
 
 # The version of the stored VALUE — the manifest JSON the resolver emits.
 # Facts survive extension-code changes, so if the code that READS the stored
@@ -89,7 +79,7 @@ EMPTY_RESOLUTION_JSON = json.encode({
 })
 
 # -----------------------------------------------------------------------------
-# resolution_fact_key(install, resolver_sha256, node_version) — the cache key
+# resolution_fact_key(install, resolver_identity, node_identity) — the cache key
 # of one install's resolution.
 #
 # The key is json.encode of a LIST: a canonical, deterministic string built
@@ -104,28 +94,23 @@ EMPTY_RESOLUTION_JSON = json.encode({
 #     INSERTION order (two equal dicts can iterate differently), so sorted
 #     keys make the encoding canonical.
 #
-# [install] must not be empty-artifact (the empty case never runs the
-# resolver, so it never needs a key). [resolver_sha256] is the sha256 of the
-# binary that will run — pinned release checksum or hash of the local binary.
-# [node_version] is the hermetic Node.js version, for wasmjs installs only;
-# None for everything else, so non-wasmjs keys do not shift when Node does.
+# Empty installs use EMPTY_RESOLUTION_JSON directly. node_identity is
+# supplied only for wasmjs installs.
 # -----------------------------------------------------------------------------
-def resolution_fact_key(install, resolver_sha256, node_version = None):
-    """The facts key of an install's resolution: [install] is the validated tag struct, whose
-    `artifacts` must not be empty. [node_version] is the hermetic Node.js version of the klibs' NPM
-    closure, for installs resolving the `wasmjs` platform."""
+def resolution_fact_key(install, resolver_identity, node_identity = None):
+    """Returns the fact key for a validated, nonempty install and its tool pins."""
     return json.encode([
         RESOLUTION_FACTS_SCHEMA,
         MANIFEST_SCHEMA_VERSION,
         install.name,
-        resolver_sha256,
+        resolver_identity,
         sorted(install.platforms),
         install.artifacts,
         install.repositories,
         sorted_dict_items(install.substitutions),
         sorted_dict_items(install.npm_package_version_overrides),
         install.npm_registry,
-        node_version,
+        node_identity,
     ])
 
 # -----------------------------------------------------------------------------

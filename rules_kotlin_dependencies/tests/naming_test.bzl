@@ -37,6 +37,11 @@ load(
     "repository_name_part",
     "versionless_target_name",
 )
+load(
+    "//rules:repositories.bzl",
+    "artifact_repository_name",
+    "npm_repository_name",
+)
 
 # Locks in: the target-name regime — lowercase, separators collapsed.
 def _build_target_name_test_impl(ctx):
@@ -109,6 +114,43 @@ def _repository_name_part_test_impl(ctx):
 
     return unittest.end(env)
 
+# The dot between install prefix and artifact portion makes the names
+# unambiguous: neither Maven/npm suffixes nor their sanitized parts contain it.
+def _install_repository_names_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    artifact = {
+        "artifactId": "widget",
+        "groupId": "com.example",
+        "version": "1.0",
+        "urls": ["https://repo.example/com/example/widget/1.0/widget-1.0.jar"],
+    }
+    package = {"name": "@scope/widget", "version": "1.0"}
+
+    asserts.equals(env, "a-b.com_example_widget_1_0_http", artifact_repository_name("a-b", artifact))
+    asserts.equals(env, "a_b.com_example_widget_1_0_http", artifact_repository_name("a_b", artifact))
+    asserts.equals(env, "a-b.npm_scope_widget_1_0_http", npm_repository_name("a-b", package))
+    asserts.equals(env, "a_b.npm_scope_widget_1_0_http", npm_repository_name("a_b", package))
+
+    # Avoid a cross-boundary collision: install `a_b` + group `c` previously
+    # matched install `a` + group `b_c` after both were joined with `_`.
+    group_c = {
+        "artifactId": artifact["artifactId"],
+        "groupId": "c",
+        "version": artifact["version"],
+        "urls": artifact["urls"],
+    }
+    group_b_c = {
+        "artifactId": artifact["artifactId"],
+        "groupId": "b_c",
+        "version": artifact["version"],
+        "urls": artifact["urls"],
+    }
+    asserts.equals(env, "a_b.c_widget_1_0_http", artifact_repository_name("a_b", group_c))
+    asserts.equals(env, "a.b_c_widget_1_0_http", artifact_repository_name("a", group_b_c))
+
+    return unittest.end(env)
+
 # Locks in: URL basename extraction, query/fragment stripped.
 def _basename_from_url_test_impl(ctx):
     env = unittest.begin(ctx)
@@ -146,6 +188,7 @@ versionless_target_name_test = unittest.make(_versionless_target_name_test_impl)
 maven_module_id_test = unittest.make(_maven_module_id_test_impl)
 maven_coordinate_parts_test = unittest.make(_maven_coordinate_parts_test_impl)
 repository_name_part_test = unittest.make(_repository_name_part_test_impl)
+install_repository_names_test = unittest.make(_install_repository_names_test_impl)
 basename_from_url_test = unittest.make(_basename_from_url_test_impl)
 artifact_classifier_test = unittest.make(_artifact_classifier_test_impl)
 
@@ -157,6 +200,7 @@ def naming_test_suite(name):
         maven_module_id_test,
         maven_coordinate_parts_test,
         repository_name_part_test,
+        install_repository_names_test,
         basename_from_url_test,
         artifact_classifier_test,
     )

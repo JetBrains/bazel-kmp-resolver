@@ -10,7 +10,7 @@
 # Run from this directory (the Bazel workspace root of the module):
 #     bazel test //tests/...
 # or through the toolchain: `./kotlin do testBazel` (plus the facts
-# behavior test in examples/facts-behavior.sh).
+# behavior test in examples/facts-behavior.py).
 # =============================================================================
 
 # Starlark unit tests of the rules, run with `bazel test //tests/...` from the

@@ -6,6 +6,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.io.path.div
 import kotlin.io.path.outputStream
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -82,6 +83,87 @@ class NpmResolverTest {
             fixtureLock()
                 .closureArtifacts(memberPath = "packages/unknown", request = request("unknown"))
         }
+    }
+
+    @Test
+    fun `missing resolution for a required dependency fails`() {
+        val lock =
+            NpmPackageLock(
+                lockfileVersion = 3,
+                packages =
+                    mapOf(
+                        "packages/lib-a" to
+                            NpmPackageLockEntry(dependencies = mapOf("missing" to "1.0.0")),
+                        "node_modules/missing" to NpmPackageLockEntry(version = "1.0.0"),
+                    ),
+            )
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                lock.closureArtifacts(memberPath = "packages/lib-a", request = request("lib-a"))
+            }
+        assertContains(failure.message.orEmpty(), "node_modules/missing has no resolution URL")
+    }
+
+    @Test
+    fun `bundled dependencies need no URL and their dependencies are traversed`() {
+        val integrity = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+        val lock =
+            NpmPackageLock(
+                lockfileVersion = 3,
+                packages =
+                    mapOf(
+                        "packages/lib-a" to
+                            NpmPackageLockEntry(dependencies = mapOf("parent" to "1")),
+                        "node_modules/parent" to
+                            NpmPackageLockEntry(
+                                version = "1",
+                                resolved = "https://example.test/parent.tgz",
+                                integrity = integrity,
+                                dependencies = mapOf("bundled" to "1"),
+                            ),
+                        "node_modules/parent/node_modules/bundled" to
+                            NpmPackageLockEntry(
+                                version = "1",
+                                inBundle = true,
+                                dependencies = mapOf("other" to "1"),
+                            ),
+                        "node_modules/other" to
+                            NpmPackageLockEntry(
+                                version = "1",
+                                resolved = "https://example.test/other.tgz",
+                                integrity = integrity,
+                            ),
+                    ),
+            )
+        assertEquals(
+            listOf("other", "parent"),
+            lock.closureArtifacts("packages/lib-a", request("lib-a")).map { it.name },
+        )
+    }
+
+    @Test
+    fun `npm environment removes inherited configuration and node injection settings`() {
+        val environment =
+            mutableMapOf(
+                "npm_config_omit" to "optional",
+                "NPM_CONFIG_REGISTRY" to "https://example.invalid",
+                "NODE_OPTIONS" to "--require=malicious.js",
+                "NODE_PATH" to "/injected",
+                "NODE_ENV" to "production",
+                "NODE_EXTRA_CA_CERTS" to "/private-ca.pem",
+                "NODE_TLS_REJECT_UNAUTHORIZED" to "0",
+                "PATH" to "/bin",
+                "HTTPS_PROXY" to "http://proxy",
+            )
+        environment.sanitizeNpmEnvironment()
+        assertEquals(
+            mapOf(
+                "PATH" to "/bin",
+                "HTTPS_PROXY" to "http://proxy",
+                "NODE_EXTRA_CA_CERTS" to "/private-ca.pem",
+            ),
+            environment,
+        )
     }
 
     @Test

@@ -100,8 +100,8 @@ class GenerateBazelManifestCommand : SuspendingCliktCommand("generate-bazel-mani
                 "--cache-dir",
                 help =
                     """
-                    Directory of the cache of Maven metadata and artifacts, reused across runs. It never changes the manifest,
-                    deleting it only makes the next run slower, and each ordered list of --repository gets its own cache in it.
+                    Directory for Maven metadata and artifacts, partitioned by the ordered list of --repository URLs.
+                    Use an empty directory to pick up metadata or artifacts republished at an existing coordinate.
                     """
                         .trimIndent(),
             )

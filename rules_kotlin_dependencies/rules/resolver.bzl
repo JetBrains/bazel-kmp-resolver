@@ -2,8 +2,8 @@
 `fleet/build/rules/kmp.bzl`.
 
 Pinned through the `resolver` tag: either a released `version` with its per-host `sha256` checksums,
-or a `local_<host>` label of a binary built by `./kotlin do buildNativeImage`. The binary's sha256 is
-part of the resolution facts key, so any resolver change re-resolves the dependencies.
+or a `local_<host>` label of a binary built by `./kotlin do buildNativeImage`. Release facts carry
+the whole set of release pins. Local facts carry the checksum of the watched binary.
 """
 
 # =============================================================================
@@ -34,7 +34,7 @@ part of the resolution facts key, so any resolver change re-resolves the depende
 #
 # WHAT THIS FILE DOES, top to bottom:
 #   * maps the host OS/arch to a small key both the resolver's releases and
-#     the Node.js repositories use (`linux_x64`, `macos_arm64`, ...),
+#     the Node.js distributions use (`linux_x64`, `macos_arm64`, ...),
 #   * locates the resolver binary for THIS host: a `local_<host>` label
 #     (development: freshly built by ./kotlin do buildNativeImage, staged
 #     into the consuming workspace) or a downloaded release pinned by sha256,
@@ -55,6 +55,7 @@ part of the resolution facts key, so any resolver change re-resolves the depende
 # to authenticate ITS downloads. Loaded from bazel_tools, the pseudo-module
 # always available to every build.
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
+load(":facts.bzl", "sorted_dict_items")
 
 _RESOLVER_BINARY_URL_PREFIX = "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/%s"
 
@@ -102,47 +103,25 @@ _LOCAL_LABEL_ATTR_BY_HOST = {
     "windows_arm64": "local_windows_x64",
 }
 
-# Hermetic node/npm for the NPM dependencies declared by the `package.json` embedded in klibs, from
-# the `node` extension of `rules_nodejs` (see `use_repo` in MODULE.bazel). npm is always run as
-# `node npm-cli.js ...`: the `npm`/`npm.cmd` wrapper scripts are not portably executable.
-#
-# The repositories are the ones MODULE.bazel use_repo'd; the `node` and
-# `npm-cli.js` paths inside them are fixed by rules_nodejs's layout (and
-# differ per OS — Windows has no bin/ directory and no .js-less executables).
-# A `Label("@repo//:path")` is how a file inside a generated repository is
-# addressed; module_ctx.path(Label(...)) both resolves it to a filesystem
-# path AND registers the file as a watched input of this evaluation.
-_NODEJS_REPOSITORIES = {
-    "linux_arm64": struct(
-        repository = "nodejs_linux_arm64",
-        node = "bin/nodejs/bin/node",
-        npm_cli_js = "bin/nodejs/lib/node_modules/npm/bin/npm-cli.js",
-    ),
-    "linux_x64": struct(
-        repository = "nodejs_linux_amd64",
-        node = "bin/nodejs/bin/node",
-        npm_cli_js = "bin/nodejs/lib/node_modules/npm/bin/npm-cli.js",
-    ),
-    "macos_arm64": struct(
-        repository = "nodejs_darwin_arm64",
-        node = "bin/nodejs/bin/node",
-        npm_cli_js = "bin/nodejs/lib/node_modules/npm/bin/npm-cli.js",
-    ),
-    "macos_x64": struct(
-        repository = "nodejs_darwin_amd64",
-        node = "bin/nodejs/bin/node",
-        npm_cli_js = "bin/nodejs/lib/node_modules/npm/bin/npm-cli.js",
-    ),
-    "windows_x64": struct(
-        repository = "nodejs_windows_amd64",
-        node = "bin/nodejs/node.exe",
-        npm_cli_js = "bin/nodejs/node_modules/npm/bin/npm-cli.js",
-    ),
-    "windows_arm64": struct(
-        repository = "nodejs_windows_arm64",
-        node = "bin/nodejs/node.exe",
-        npm_cli_js = "bin/nodejs/node_modules/npm/bin/npm-cli.js",
-    ),
+# The bundled npm CLI is run as `node npm-cli.js ...` on every host. The
+# complete archive pins come from https://nodejs.org/dist/v22.22.2/SHASUMS256.txt.
+_DEFAULT_NODE_VERSION = "22.22.2"
+_DEFAULT_NODE_SHA256 = {
+    "linux-arm64": "e9e1930fd321a470e29bb68f30318bf58e3ecb4acb4f1533fb19c58328a091fe",
+    "linux-x64": "88fd1ce767091fd8d4a99fdb2356e98c819f93f3b1f8663853a2dee9b438068a",
+    "macos-arm64": "db4b275b83736df67533529a18cc55de2549a8329ace6c7bcc68f8d22d3c9000",
+    "macos-x64": "12a6abb9c2902cf48a21120da13f87fde1ed1b71a13330712949e8db818708ba",
+    "windows-arm64": "380d375cf650c5a7f2ef3ce29ac6ea9a1c9d2ec8ea8e8391e1a34fd543886ab3",
+    "windows-x64": "7c93e9d92bf68c07182b471aa187e35ee6cd08ef0f24ab060dfff605fcc1c57c",
+}
+
+_NODE_ARCHIVE_BY_HOST = {
+    "linux_arm64": ("linux-arm64", "tar.xz"),
+    "linux_x64": ("linux-x64", "tar.xz"),
+    "macos_arm64": ("darwin-arm64", "tar.gz"),
+    "macos_x64": ("darwin-x64", "tar.gz"),
+    "windows_x64": ("win-x64", "zip"),
+    "windows_arm64": ("win-arm64", "zip"),
 }
 
 # -----------------------------------------------------------------------------
@@ -150,10 +129,10 @@ _NODEJS_REPOSITORIES = {
 #
 # Bazel reports OS/arch (`module_ctx.os`) in the raw: "mac os x", "Darwin",
 # "windows", "Windows Server"; architectures as `amd64`, `x86_64`, `aarch64`,
-# `arm64`. Both the resolver's release assets and the Node.js repositories
+# `arm64`. Both the resolver's release assets and the Node.js distributions
 # use a single canonical spelling, so everything is normalized here, once.
-# Unknown platforms fail — a new host needs a release asset and a Node
-# repository before anything else here can work.
+# Unknown platforms fail — a new host needs a release asset and a Node.js
+# distribution before anything else here can work.
 # -----------------------------------------------------------------------------
 def host_key(module_ctx):
     """The `<os>_<arch>` host key, among the resolver's and Node.js's supported hosts."""
@@ -180,94 +159,92 @@ def host_key(module_ctx):
 
     return "%s_%s" % (os_key, arch_key)
 
-# -----------------------------------------------------------------------------
-# node_tooling(module_ctx) — the hermetic Node.js executable and npm-cli.js
-# of THIS host, as filesystem paths.
-#
-# Needed only for wasmjs installs. The labels look like
-# "@nodejs_darwin_arm64//:bin/nodejs/bin/node" — repository, then the file's
-# path within it (a `//:path` label addresses a plain file). The
-# `bazel_dep`/`use_repo` dance in MODULE.bazel exists so that these labels
-# resolve at all: a generated repository is invisible to this code unless
-# some module made it visible.
-# -----------------------------------------------------------------------------
-def node_tooling(module_ctx):
-    """The hermetic Node.js executable and `npm-cli.js` of the host, for the `wasmjs` platform."""
-    host = host_key(module_ctx)
-    nodejs = _NODEJS_REPOSITORIES.get(host)
-    if nodejs == None:
-        fail("No node/npm repository available for host %s (%s/%s)" % (
-            host,
-            module_ctx.os.name,
-            module_ctx.os.arch,
-        ))
+def _normalized_checksums(checksums, what):
+    normalized = {}
+    for key, checksum in checksums.items():
+        if key not in _SHA256_KEY_BY_HOST.values():
+            fail("%s got an unsupported host %r." % (what, key))
+        lowercase = checksum.lower()
+        if len(lowercase) != 64 or not all([char in "0123456789abcdef" for char in lowercase.elems()]):
+            fail("%s needs a 64-digit hexadecimal sha256 for host %s." % (what, key))
+        normalized[key] = lowercase
+    return normalized
+
+def node_pin(resolver_tag, host):
+    """Returns the declared Node.js/npm identity and the archive pin for this host."""
+    version = resolver_tag.node_version
+    checksums = resolver_tag.node_sha256
+    if version and (len(version.split(".")) != 3 or not all([part.isdigit() for part in version.split(".")])):
+        fail("kmp.resolver(node_version = ...) requires a Node.js version such as %s." % _DEFAULT_NODE_VERSION)
+    if checksums and not version:
+        fail("kmp.resolver(node_sha256 = ...) requires node_version.")
+    version = version or _DEFAULT_NODE_VERSION
+    if checksums:
+        checksums = _normalized_checksums(checksums, "kmp.resolver node_sha256")
+    elif version == _DEFAULT_NODE_VERSION:
+        checksums = _DEFAULT_NODE_SHA256
+
+    key = _SHA256_KEY_BY_HOST[host]
+    checksum = checksums.get(key)
+    if not checksum:
+        fail("The kmp.resolver tag lacks the '%s' node_sha256 for Node.js %s; pin its archive checksum." % (key, version))
+    platform, archive_type = _NODE_ARCHIVE_BY_HOST[host]
+    prefix = "node-v%s-%s" % (version, platform)
     return struct(
-        node = module_ctx.path(Label("@%s//:%s" % (nodejs.repository, nodejs.node))),
-        npm_cli_js = module_ctx.path(Label("@%s//:%s" % (nodejs.repository, nodejs.npm_cli_js))),
+        identity = [version, sorted_dict_items(checksums)],
+        archive = "%s.%s" % (prefix, archive_type),
+        prefix = prefix,
+        sha256 = checksum,
+        version = version,
+        windows = host.startswith("windows_"),
     )
 
-# -----------------------------------------------------------------------------
-# node_version(module_ctx, node) — the version string of the hermetic Node.
-#
-# Why BOTHER — npm is not the thing being resolved... but it effectively is:
-# the resolver shells out to npm to resolve the NPM closure embedded in the
-# wasmjs klibs, and a different npm (new resolver algorithms, changed
-# dependency defaults) may resolve that closure differently. The version
-# therefore belongs in the FACT KEY of wasmjs resolutions (see facts.bzl):
-# a Node.js bump re-resolves wasmjs installs, and nothing else. `node
-# --version` prints e.g. `v22.22.2`, stripped of whitespace.
-# -----------------------------------------------------------------------------
-def node_version(module_ctx, node):
-    """The version of the hermetic Node.js, part of the facts key of `wasmjs` resolutions: a change
-    of the npm that resolves the klibs' NPM closure may change the resolution."""
-    result = module_ctx.execute([node, "--version"])
-    if result.return_code:
-        fail("Could not run the hermetic Node.js %s to resolve the `wasmjs` platform:\n%s" % (
-            node,
-            result.stderr,
-        ))
-    return result.stdout.strip()
+def node_tooling(module_ctx, pin):
+    """Acquires the Node.js executable and bundled npm CLI for this host."""
+    output = "node-%s-%s" % (pin.version, pin.sha256)
+    url = "https://nodejs.org/dist/v%s/%s" % (pin.version, pin.archive)
+    module_ctx.download_and_extract(
+        url = url,
+        output = output,
+        sha256 = pin.sha256,
+        strip_prefix = pin.prefix,
+    )
+    root = module_ctx.path(output)
+    return struct(
+        node = root.get_child("node.exe" if pin.windows else "bin/node"),
+        npm_cli_js = root.get_child("node_modules/npm/bin/npm-cli.js" if pin.windows else "lib/node_modules/npm/bin/npm-cli.js"),
+    )
 
-# -----------------------------------------------------------------------------
-# resolver_binary(module_ctx, resolver_tag) — THE resolver for this host, as
-# (path, sha256), and its version label.
-#
-# Two modes, local first (a host with both configured deliberately prefers
-# the local binary — that is the whole point of a development pin):
-#   * LOCAL: the tag's `local_<host>` label. `module_ctx.path(label)`
-#     resolves the label inside the consuming workspace; the sha256 is
-#     computed by shelling out (below) — it feeds the fact key, so the
-#     freshly built binary invalidates cached resolutions on its own.
-#   * RELEASE: downloaded once per version into the extension's scratch
-#     directory, pinned by the tag's sha256 for this host. The pin is what
-#     makes upgrades reviewable — and it doubles as the fact-key input, no
-#     hashing needed since the checksum IS the identity.
-#
-# THE macOS QUIRK (learned by intellij, kept from the port): the extension's
-# scratch directory persists across evaluations. Overwriting an executable
-# IN PLACE that already ran on macOS makes the kernel kill the new one with
-# "Code Signature Invalid" — the code-signature cache is keyed by file
-# path. Naming downloads `<version>-<asset>` sidesteps it: a new version is
-# a new file, never an overwrite.
-# -----------------------------------------------------------------------------
-def resolver_binary(module_ctx, resolver_tag):
-    """The resolver binary of the host as (path, sha256): a local `local_<host>` label if the tag
-    provides one for the host, the released binary pinned by `version` and `sha256` otherwise.
+def resolver_release_pin(resolver_tag):
+    """Returns the release's host-independent identity and per-host checksums."""
+    checksums = _normalized_checksums(resolver_tag.sha256, "kmp.resolver sha256")
+    if "windows-x64" in checksums:
+        windows_arm64 = checksums.setdefault("windows-arm64", checksums["windows-x64"])
+        if windows_arm64 != checksums["windows-x64"]:
+            fail("kmp.resolver sha256 must use the same checksum for both Windows hosts because they share one asset.")
+    return struct(
+        identity = ["release", resolver_tag.version, sorted_dict_items(checksums)],
+        checksums = checksums,
+    )
 
-    The returned sha256 is part of the resolution facts key: a release upgrade or a rebuilt local
-    binary invalidates every cached resolution.
-    """
-    host = host_key(module_ctx)
+def resolver_local_labels(resolver_tag):
+    """Returns the local resolver labels declared for each host."""
+    return {
+        host: getattr(resolver_tag, attr_name)
+        for host, attr_name in _LOCAL_LABEL_ATTR_BY_HOST.items()
+        if getattr(resolver_tag, attr_name) != None
+    }
 
-    local_label = getattr(resolver_tag, _LOCAL_LABEL_ATTR_BY_HOST[host], None)
+def resolver_pin(module_ctx, resolver_tag, host, local_label):
+    """Validates a resolver pin without acquiring a release binary."""
     if local_label != None:
         binary_path = module_ctx.path(local_label)
+        module_ctx.watch(binary_path)
         if not binary_path.exists:
             fail("The resolver binary %s of the kmp.resolver tag does not exist; build it in the resolver checkout with './kotlin do buildNativeImage' and copy it to the label." % local_label)
         return struct(
-            path = binary_path,
-            sha256 = _sha256_of_file(module_ctx, binary_path),
-            version = "local",
+            local_path = binary_path,
+            sha256 = _sha256_of_file(module_ctx, host, binary_path),
         )
 
     if not resolver_tag.version:
@@ -276,33 +253,35 @@ def resolver_binary(module_ctx, resolver_tag):
             host,
         ))
 
-    asset = _RESOLVER_ASSET_BY_HOST[host]
+    release = resolver_release_pin(resolver_tag)
     sha256_key = _SHA256_KEY_BY_HOST[host]
-    sha256 = resolver_tag.sha256.get(sha256_key)
-
-    # ARM64 Windows reuses the x64 release asset, so its checksum is optional.
-    if not sha256 and host == "windows_arm64":
-        sha256 = resolver_tag.sha256.get(_SHA256_KEY_BY_HOST["windows_x64"])
-
+    sha256 = release.checksums.get(sha256_key)
     if not sha256:
         fail("The kmp.resolver tag lacks the '%s' sha256 of the resolver %s binary; pin the checksums of the release assets." % (sha256_key, resolver_tag.version))
-
-    # The extension's working directory persists across evaluations. Overwriting an executable that
-    # already ran in place makes macOS kill the new one with "Code Signature Invalid" (the kernel
-    # caches the signature per file), so the binary is named by version: a new version lands in a
-    # new file.
-    download_path = "%s-%s" % (resolver_tag.version, asset)
-    module_ctx.download(
-        url = [_RESOLVER_BINARY_URL_PREFIX % resolver_tag.version + "/" + asset],
-        output = download_path,
+    return struct(
+        identity = release.identity,
+        local_path = None,
+        version = resolver_tag.version,
+        asset = _RESOLVER_ASSET_BY_HOST[host],
         sha256 = sha256,
+    )
+
+def resolver_binary(module_ctx, pin):
+    """Returns the resolver executable path, downloading the pinned release on demand."""
+    if pin.local_path != None:
+        return pin.local_path
+
+    # Include both version and digest in the output path. In-place replacement
+    # of an already executed binary can leave macOS with an invalid signature.
+    download_path = "%s-%s-%s" % (pin.version, pin.sha256, pin.asset)
+    url = "%s/%s" % (_RESOLVER_BINARY_URL_PREFIX % pin.version, pin.asset)
+    module_ctx.download(
+        url = url,
+        output = download_path,
+        sha256 = pin.sha256,
         executable = True,
     )
-    return struct(
-        path = module_ctx.path(download_path),
-        sha256 = sha256,
-        version = resolver_tag.version,
-    )
+    return module_ctx.path(download_path)
 
 # -----------------------------------------------------------------------------
 # resolve_fresh(module_ctx, install, binary, node) — RUN the resolver for one
@@ -352,7 +331,7 @@ def resolve_fresh(module_ctx, install, binary, node):
     resolution_path = "resolution-%s.json" % install.name
     module_ctx.file(resolution_path, "")
     args = [
-        binary.path,
+        binary,
         "--output-manifest-file",
         module_ctx.path(resolution_path),
     ]
@@ -406,7 +385,8 @@ def resolve_fresh(module_ctx, install, binary, node):
         if duration:
             args.extend([flag, str(duration_to_millis(duration, env_name))])
 
-    args.extend(["--cache-dir", resolver_cache_dir(module_ctx)])
+    # Keep mutable Maven metadata within this fresh resolution. Bazel owns the working directory.
+    args.extend(["--cache-dir", module_ctx.path("maven-cache-%s" % install.name)])
 
     result = module_ctx.execute(
         args,
@@ -421,34 +401,6 @@ def resolve_fresh(module_ctx, install, binary, node):
         ))
 
     return module_ctx.read(resolution_path)
-
-# -----------------------------------------------------------------------------
-# resolver_cache_dir(module_ctx) — where the resolver caches Maven metadata
-# and artifacts: `<output_base>/kmp-resolver-cache`.
-#
-# Bazel's directory vocabulary: the OUTPUT BASE is everything one Bazel
-# invocation owns (`bazel info output_base`); inside it, `modextwd` is the
-# scratch directory of this extension evaluation — WIPED after every
-# evaluation. Anything the resolver should keep across evaluations must
-# live next to modextwd, not inside it: a sibling directory survives until
-# `bazel clean --expunge` deletes the whole output base.
-#
-# The cache spares downloads only: it never changes WHAT is resolved (the
-# manifest comes from facts or from a fresh run), so it is not a fact-key
-# input either. The basename assertion is a guard against Bazel changing
-# the layout — the sibling trick depends on it.
-# -----------------------------------------------------------------------------
-def resolver_cache_dir(module_ctx):
-    """The resolver's cache of Maven metadata and artifacts, `<output_base>/kmp-resolver-cache`.
-
-    Bazel wipes the extension's working directory after each evaluation: a directory next to
-    `modextwd` keeps the cache across resolutions, until `bazel clean --expunge` deletes the output
-    base. The cache never changes the resolution, it only spares the downloads.
-    """
-    modextwd = module_ctx.path(".").dirname
-    if modextwd.basename != "modextwd":
-        fail("Expected the working directory of the kmp extension to be in <output_base>/modextwd, got %s" % module_ctx.path("."))
-    return str(modextwd.dirname.get_child("kmp-resolver-cache"))
 
 # -----------------------------------------------------------------------------
 # _workspace_root(module_ctx) — the consuming workspace's root directory.
@@ -544,34 +496,14 @@ def _auth_context(module_ctx, netrc):
         read = module_ctx.read,
     )
 
-# -----------------------------------------------------------------------------
-# _sha256_of_file(module_ctx, path) — hash a LOCAL file, for local-mode
-# resolver binaries.
-#
-# No Starlark built-in hashes file CONTENTS, so this probes the three
-# platform spellings with module_ctx.execute until one succeeds:
-#   * `sha256sum` — GNU coreutils (most Linux images),
-#   * `shasum -a 256` — macOS (no sha256sum in a stock install),
-#   * `certutil -hashfile <path> SHA256` — Windows; its output wraps the
-#     hash in banner lines, so the hash line is at a different INDEX (the
-#     `hash_line` in each probe tuple), and it prints UPPERCASE — hence
-#     `.lower()`.
-# `.split(" ")[0]` cuts trailing filename noise (GNU sha256sum prints
-# `hash  filename`); note the explicit separator, which Starlark's split
-# REQUIRES. The result feeds the fact key: a freshly built local binary
-# hashes differently from the one before, invalidating cached resolutions.
-# -----------------------------------------------------------------------------
-def _sha256_of_file(module_ctx, path):
-    """The sha256 of a local file, for the facts key of locally built resolver binaries."""
-    probes = [
-        (["sha256sum", str(path)], 0),
-        (["shasum", "-a", "256", str(path)], 0),
-        (["certutil", "-hashfile", str(path), "SHA256"], 1),
-    ]
-    for args, hash_line in probes:
-        result = module_ctx.execute(args, quiet = True)
-        if result.return_code == 0:
-            lines = [line for line in result.stdout.splitlines() if line.strip()]
-            if len(lines) > hash_line:
-                return lines[hash_line].strip().split(" ")[0].lower()
-    fail("Could not compute the sha256 of the local resolver binary %s: none of sha256sum, shasum or certutil ran successfully." % path)
+def _sha256_of_file(module_ctx, host, path):
+    # Use Bazel's pinned coreutils repository for the current host. The
+    # downloader's cache can materialize it even under --repository_disable_download.
+    platform = host.replace("macos_", "darwin_").replace("_x64", "_amd64")
+    executable = "coreutils.exe" if host.startswith("windows_") else "coreutils"
+    tool = module_ctx.path(Label("@coreutils_%s//:%s" % (platform, executable)))
+    result = module_ctx.execute([tool, "sha256sum", "--zero", "--", path])
+    sha256 = result.stdout.split(" ")[0]
+    if result.return_code or len(sha256) != 64 or not all([char in "0123456789abcdef" for char in sha256.elems()]):
+        fail("Could not compute the SHA-256 of the local resolver binary %s:\n%s" % (path, result.stderr))
+    return sha256

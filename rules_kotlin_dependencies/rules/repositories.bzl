@@ -16,7 +16,7 @@ actual downloads.
 #   artifact layer (THIS FILE)
 #     One repository per downloaded FILE, created with Bazel's built-in
 #     `http_file` (a single pinned file) or `http_archive` (a pinned, extracted
-#     archive). Named `<install>_<g-a-v_...>_http`, pinned by an `integrity`
+#     archive). Named `<install>.<g-a-v_...>_http`, pinned by an `integrity`
 #     checksum. Platform-independent: one Maven artifact serves every hub.
 #
 #   hub layer (rules/materialize.bzl)
@@ -41,8 +41,10 @@ actual downloads.
 #
 # WHY INSTALL-PREFIXED NAMES: two installs may resolve DIFFERENT VERSIONS of
 # the same module (that is the point of multiple installs). Repository names
-# are global per build, so `kmp_deps_..._1_10_2` and `other_deps_..._1_9_0`
-# coexist; inside their own hub, each is unambiguous.
+# are global per build, so `kmp_deps_..._1_10_2` and `other-deps_..._1_9_0`
+# coexist; inside their own hub, each is unambiguous. Install names are
+# already validated as Bazel repository-name characters and are kept verbatim
+# here: sanitizing `a-b` to `a_b` would collide with a distinct `a_b` install.
 #
 # DETERMINISM DISCIPLINE: everything iterates over sorted keys and fails on
 # collisions — a resolution that renders today must render byte-identically
@@ -215,25 +217,27 @@ def collect_npm_packages(resolution):
 
 # -----------------------------------------------------------------------------
 # artifact_repository_name(install_name, artifact) —
-# `<install>_<group>_<artifact>_<version>[_<classifier>]_http`, e.g.
-# `kmp_deps_io_ktor_ktor_client_core_jvm_3_6_0_http`.
+# `<install>.<group>_<artifact>_<version>[_<classifier>]_http`, e.g.
+# `kmp_deps.io_ktor_ktor_client_core_jvm_3_6_0_http`.
 #
-# All underscores, per naming.bzl's repository regime (case kept, but Maven
-# ids are already lowercase; the `_http` suffix marks download repositories —
+# The dot separates the verbatim install name from sanitized Maven components.
+# Since dots are removed from those components, the split is unambiguous even
+# when either side contains underscores (e.g. install `a_b`, group `c` versus
+# install `a`, group `b_c`). The `_http` suffix marks download repositories —
 # a convention inherited from intellij that keeps them apart from the hub
 # repositories in `bazel query` output). The classifier suffix — from the
 # file name, via naming.bzl — is what keeps a library's sources jar and
 # samples-sources jar in distinct repositories.
 # -----------------------------------------------------------------------------
 def artifact_repository_name(install_name, artifact):
-    """`<install>_<group>_<artifact>_<version>[_<classifier>]_http`, e.g.
-    `kmp_deps_io_ktor_ktor_client_core_jvm_3_6_0_http`."""
+    """`<install>.<group>_<artifact>_<version>[_<classifier>]_http`, e.g.
+    `kmp_deps.io_ktor_ktor_client_core_jvm_3_6_0_http`."""
     artifact_id = artifact["artifactId"]
     version = artifact["version"]
     classifier = artifact_classifier(basename_from_url(artifact["urls"][0]), artifact_id, version)
     classifier_suffix = "" if not classifier else "_%s" % repository_name_part(classifier)
-    return "%s_%s_%s_%s%s_http" % (
-        repository_name_part(install_name),
+    return "%s.%s_%s_%s%s_http" % (
+        install_name,
         repository_name_part(artifact["groupId"]),
         repository_name_part(artifact_id),
         repository_name_part(version),
@@ -242,15 +246,15 @@ def artifact_repository_name(install_name, artifact):
 
 # -----------------------------------------------------------------------------
 # npm_repository_name(install_name, package) —
-# `<install>_npm_<name>_<version>_http`, e.g. `kmp_deps_npm_js_joda_core_3_2_0_http`.
+# `<install>.npm_<name>_<version>_http`, e.g. `kmp_deps.npm_js_joda_core_3_2_0_http`.
 #
 # The npm segment in the middle prevents an npm package named like a Maven
 # module from ever colliding with an artifact repository.
 # -----------------------------------------------------------------------------
 def npm_repository_name(install_name, package):
-    """`<install>_npm_<name>_<version>_http`, e.g. `kmp_deps_npm_js_joda_core_3_2_0_http`."""
-    return "%s_npm_%s_%s_http" % (
-        repository_name_part(install_name),
+    """`<install>.npm_<name>_<version>_http`, e.g. `kmp_deps.npm_js_joda_core_3_2_0_http`."""
+    return "%s.npm_%s_%s_http" % (
+        install_name,
         repository_name_part(package["name"]),
         repository_name_part(package["version"]),
     )
