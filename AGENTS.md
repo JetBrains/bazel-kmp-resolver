@@ -12,3 +12,8 @@
 - In tests, scope resources with helpers taking the test body as a lambda, such as
   `withLocalHttpServer(handler) { server -> ... }` or `runBlocking { supervisorScope { ... } }`, rather than fields set up
   and torn down with `@BeforeTest`/`@AfterTest`.
+
+## Branch Names
+- Feature branches shall be named 'feature/{{GitHub issue number}}/title'.
+- Bugfix branches shall be named 'bugfix/{{GitHub issue number}}/title'.
+- Chores shall be named 'chore/{{GitHub issue number}}/title'.
