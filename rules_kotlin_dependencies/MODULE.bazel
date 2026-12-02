@@ -12,7 +12,7 @@
 # consumer then depends on this module the way a Gradle build depends on a
 # plugin from the plugin portal:
 #
-#     bazel_dep(name = "rules_kotlin_external", version = "0.5.0")
+#     bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 #
 # This directory is both a Bazel workspace on its own (you can run `bazel` in
 # it — the Starlark tests under tests/ do) and a module that other workspaces
@@ -33,12 +33,12 @@
 # =============================================================================
 
 module(
-    # This module's coordinates. Any `bazel_dep` on "rules_kotlin_external"
+    # This module's coordinates. Any `bazel_dep` on "rules_kotlin_dependencies"
     # anywhere in a build's module graph resolves to this module; the version is
     # ours to bump, exactly like a Maven version. (Bazel's registry — the BCR —
     # maps name+version to a source archive; locally, the examples use a
     # `local_path_override` instead.)
-    name = "rules_kotlin_external",
+    name = "rules_kotlin_dependencies",
     version = "0.5.0",
 )
 
@@ -102,7 +102,7 @@ bazel_dep(name = "rules_java", version = "9.9.0")
 #
 # Why NOT a dev dependency: a `dev_dependency = True` bazel_dep exists only
 # when this module is the ROOT of the build. When a consumer depends on
-# rules_kotlin_external, the edge disappears and the `@bazel_skylib`
+# rules_kotlin_dependencies, the edge disappears and the `@bazel_skylib`
 # repositories are not part of the consumer's build at all. `register_toolchains`,
 # however, is transitive and unconditional: every consumer's
 # analysis resolves `@bazel_skylib//toolchains/...` labels — and would fail

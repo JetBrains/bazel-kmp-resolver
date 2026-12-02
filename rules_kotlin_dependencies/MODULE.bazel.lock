@@ -265,7 +265,7 @@
     "@@rules_nodejs+//nodejs:extensions.bzl%node": {
       "general": {
         "bzlTransitiveDigest": "oZFClfRhTTwsYzpxVPkOpOt/r0+OzEfEV37au0jFZ0s=",
-        "usagesDigest": "TwDc7/Rdug/rWQGJedBX3zJfczArSVJsBsSyQf0+qmo=",
+        "usagesDigest": "BS/UZBLJ5z3K/wPS7TpQ7ZU2N0AUvSj/XH7aOTaR9OY=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "nodejs_linux_amd64": {

@@ -8,8 +8,8 @@ import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.TaskAction
 
 /**
- * Builds the Bazel side of rules_kotlin_external against the freshly built resolver: the task graph
- * builds the native image first — the [nativeBinaryDirectory] input is the `buildNativeImage`
+ * Builds the Bazel side of rules_kotlin_dependencies against the freshly built resolver: the task
+ * graph builds the native image first — the [nativeBinaryDirectory] input is the `buildNativeImage`
  * task's output directory, wiring it as a dependency, incrementally cached — then it is staged into
  * the example workspaces and the module workspace and every example are built, each target
  * exercising the resolution, the artifact downloads and the import-rule wiring of its platforms.

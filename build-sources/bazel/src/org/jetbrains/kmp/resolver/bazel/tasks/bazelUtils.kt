@@ -58,7 +58,7 @@ internal suspend fun runBazel(workingDirectory: Path, vararg arguments: String) 
     val bazel =
         bazelExecutable()
             ?: error(
-                "Neither 'bazel' nor 'bazelisk' found on PATH; install Bazel to build rules_kotlin_external",
+                "Neither 'bazel' nor 'bazelisk' found on PATH; install Bazel to build rules_kotlin_dependencies",
             )
     val command = listOf(bazel.absolutePathString()) + arguments
     println("Running ${command.joinToString(" ")} in ${workingDirectory.absolutePathString()}")

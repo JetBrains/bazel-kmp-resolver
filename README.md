@@ -3,13 +3,13 @@
 A resolver of Kotlin Multiplatform dependencies that produces a manifest of that resolution, to be used notably in Bazel
 repository rules
 
-## Bazel usage: rules_kotlin_external
+## Bazel usage: rules_kotlin_dependencies
 
-The `rules_kotlin_external/` directory is the Bazel module declaring and resolving these
+The `rules_kotlin_dependencies/` directory is the Bazel module declaring and resolving these
 dependencies, consolidating intellij-community's `fleet/build/rules/kmp.bzl`:
 
 ```starlark
-kmp = use_extension("@rules_kotlin_external//rules:extensions.bzl", "kmp")
+kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
     name = "kmp_deps",
     artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
@@ -20,8 +20,8 @@ kmp.resolver(version = "0.5.0", sha256 = {"macos-arm64": "...", ...})
 use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
 ```
 
-See `rules_kotlin_external/docs/rules_kotlin_external.md` (usage, tags, pluggable import rules)
-and `rules_kotlin_external/docs/facts.md` (resolution caching). Through the Kotlin Toolchain,
+See `rules_kotlin_dependencies/docs/rules_kotlin_dependencies.md` (usage, tags, pluggable import rules)
+and `rules_kotlin_dependencies/docs/facts.md` (resolution caching). Through the Kotlin Toolchain,
 `./kotlin do buildBazel` and `./kotlin do testBazel` build and test it against the freshly built
 resolver, a task-graph dependency of both commands.
 

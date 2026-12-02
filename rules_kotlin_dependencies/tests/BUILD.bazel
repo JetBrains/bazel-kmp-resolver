@@ -14,7 +14,7 @@
 # =============================================================================
 
 # Starlark unit tests of the rules, run with `bazel test //tests/...` from the
-# rules_kotlin_external/ directory.
+# rules_kotlin_dependencies/ directory.
 
 load(":facts_test.bzl", "facts_test_suite")
 load(":manifest_test.bzl", "manifest_test_suite")

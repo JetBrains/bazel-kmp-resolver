@@ -5,7 +5,9 @@ import org.jetbrains.amper.plugins.Configurable
 
 @Configurable
 interface BazelSettings {
-    /** The rules_kotlin_external module directory, the Bazel module the commands build and test. */
+    /**
+     * The rules_kotlin_dependencies module directory, the Bazel module the commands build and test.
+     */
     val rulesDirectory: Path
 
     /**

@@ -1,4 +1,4 @@
-# rules_kotlin_external
+# rules_kotlin_dependencies
 
 Bazel rules to declare and resolve Kotlin Multiplatform Maven dependencies, built on the
 `bazel-kmp-resolver`. Consolidates intellij-community's vendored `fleet/build/rules/kmp.bzl`.
@@ -9,9 +9,9 @@ Requires Bazel ≥ 9.0.0 (module extension facts).
 
 ```starlark
 # MODULE.bazel, root module only.
-bazel_dep(name = "rules_kotlin_external", version = "0.5.0")
+bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 
-kmp = use_extension("@rules_kotlin_external//rules:extensions.bzl", "kmp")
+kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
     name = "kmp_deps",
     artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
@@ -93,12 +93,12 @@ deletes it. Neither changes the resolution.
 ## Credentials
 
 Private repositories authenticate through `NETRC` (basic auth) or a Bazel credential helper, forwarded
-through the `RULES_KOTLIN_EXTERNAL_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`)
+through the `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`)
 environment variable:
 
 ```starlark
 # bazelrc
-common --repo_env=RULES_KOTLIN_EXTERNAL_CREDENTIAL_HELPER=%workspace%/tools/credential-helper
+common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper
 ```
 
 `[scope=]path` entries separated by `;`, like Bazel's `--credential_helper`; `..._TIMEOUT` and

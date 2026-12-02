@@ -14,8 +14,8 @@ import org.jetbrains.amper.processes.runProcess
 import org.jetbrains.kmp.resolver.shared.Platform
 
 /**
- * Runs the Bazel tests of rules_kotlin_external against the freshly built resolver: the task graph
- * builds the native image first — the [nativeBinaryDirectory] input is the `buildNativeImage`
+ * Runs the Bazel tests of rules_kotlin_dependencies against the freshly built resolver: the task
+ * graph builds the native image first — the [nativeBinaryDirectory] input is the `buildNativeImage`
  * task's output directory, wiring it as a dependency, incrementally cached — then it is staged into
  * the example workspaces, the Starlark unit tests of the rules run, and the facts caching behavior
  * of the `kmp` module extension (fresh resolution, cache hit after `bazel clean --expunge`,

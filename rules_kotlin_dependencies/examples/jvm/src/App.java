@@ -1,7 +1,7 @@
 package example;
 
 /**
- * Compiles against a KMP library resolved by rules_kotlin_external, proving the classpath wiring:
+ * Compiles against a KMP library resolved by rules_kotlin_dependencies, proving the classpath wiring:
  * the resolved jar reached the compile classpath through the generated hub repository.
  */
 public class App {

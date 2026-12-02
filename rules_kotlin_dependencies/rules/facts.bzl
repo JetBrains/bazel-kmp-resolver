@@ -66,7 +66,7 @@ are deliberately not key inputs: they never change what the resolver computes.
 # The version of the FACT KEY itself. Bump when the key's composition changes
 # (a field added or removed): old keys then simply never match again, and
 # everything re-resolves once.
-RESOLUTION_FACTS_SCHEMA = "rules_kotlin_external.resolution.v1"
+RESOLUTION_FACTS_SCHEMA = "rules_kotlin_dependencies.resolution.v1"
 
 # The version of the stored VALUE — the manifest JSON the resolver emits.
 # Facts survive extension-code changes, so if the code that READS the stored

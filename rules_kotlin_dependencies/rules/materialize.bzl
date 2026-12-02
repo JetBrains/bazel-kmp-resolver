@@ -403,7 +403,7 @@ def _dependency_labels(library_id, variant, field, target_names, target_names_by
 # A BUILD file is four sections here:
 #   1. load() statements pulling the import rule symbols — from the
 #      PLUGGABLE labels of the install tag. The rendered label strings are
-#      CANONICAL (`@@rules_kotlin_external+0.5.0//rules/imports:jvm.bzl`):
+#      CANONICAL (`@@rules_kotlin_dependencies+0.5.0//rules/imports:jvm.bzl`):
 #      `@@` addresses a repository by its globally unique name, bypassing
 #      the per-module "repo mapping" that plain `@name` goes through. The
 #      generated BUILD file lives in a generated repository whose mapping

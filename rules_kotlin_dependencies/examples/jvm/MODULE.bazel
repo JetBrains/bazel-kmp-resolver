@@ -20,21 +20,21 @@
 # rules_java provides the `java_library` the BUILD.bazel below loads
 # (Bazel 9 keeps no built-in JVM rules — see the module's MODULE.bazel).
 bazel_dep(name = "rules_java", version = "9.9.0")
-bazel_dep(name = "rules_kotlin_external", version = "0.5.0")
+bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 
-# The examples consume the rules from this repository: the override points at rules_kotlin_external/.
+# The examples consume the rules from this repository: the override points at rules_kotlin_dependencies/.
 #
 # Gradle lens: an included build / composite — the registry dependency
-# "rules_kotlin_external 0.5.0" is replaced by the directory `../..`,
-# which is the rules_kotlin_external/ module root of this checkout. Only
+# "rules_kotlin_dependencies 0.5.0" is replaced by the directory `../..`,
+# which is the rules_kotlin_dependencies/ module root of this checkout. Only
 # the ROOT module may override; published consumers use the registry
 # (BCR) or an archive override instead.
 local_path_override(
-    module_name = "rules_kotlin_external",
+    module_name = "rules_kotlin_dependencies",
     path = "../..",
 )
 
-kmp = use_extension("@rules_kotlin_external//rules:extensions.bzl", "kmp")
+kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
 # One install: coroutines, for the JVM, from Maven Central. The name
 # `kmp_deps` (the default) prefixes the generated repositories; the

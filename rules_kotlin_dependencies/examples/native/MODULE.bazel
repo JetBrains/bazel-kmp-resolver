@@ -14,14 +14,14 @@
 # file below builds one explicitly.
 # =============================================================================
 
-bazel_dep(name = "rules_kotlin_external", version = "0.5.0")
+bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 
 local_path_override(
-    module_name = "rules_kotlin_external",
+    module_name = "rules_kotlin_dependencies",
     path = "../..",
 )
 
-kmp = use_extension("@rules_kotlin_external//rules:extensions.bzl", "kmp")
+kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
 # SQLiter's klibs embed C-interop klibs: each becomes its own `klib_import` target,
 # alongside coroutines resolving to a plain klib per konan target.

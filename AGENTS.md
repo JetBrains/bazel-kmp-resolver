@@ -12,3 +12,7 @@
 - In tests, scope resources with helpers taking the test body as a lambda, such as
   `withLocalHttpServer(handler) { server -> ... }` or `runBlocking { supervisorScope { ... } }`, rather than fields set up
   and torn down with `@BeforeTest`/`@AfterTest`.
+
+## Bazel rules (`rules_kotlin_dependencies`)
+
+- The Bazel rules in `rules_kotlin_dependencies` may use the projects from https://github.com/hermeticbuild/ as tools.

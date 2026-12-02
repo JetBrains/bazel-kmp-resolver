@@ -23,7 +23,7 @@
 # These tests run against PURE functions (naming.bzl needs no Bazel
 # context objects), which is exactly why the rules are factored that way:
 # everything decidable without a `module_ctx` lives in a pure, testable
-# function. Run: `bazel test //tests/...` from rules_kotlin_external/.
+# function. Run: `bazel test //tests/...` from rules_kotlin_dependencies/.
 # =============================================================================
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")

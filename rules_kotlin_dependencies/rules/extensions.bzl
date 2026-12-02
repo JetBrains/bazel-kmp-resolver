@@ -1,7 +1,7 @@
-"""The `kmp` module extension of rules_kotlin_external, consolidating intellij-community's vendored
+"""The `kmp` module extension of rules_kotlin_dependencies, consolidating intellij-community's vendored
 `fleet/build/rules/kmp.bzl` into first-class Bazel rules.
 
-    kmp = use_extension("@rules_kotlin_external//rules:extensions.bzl", "kmp")
+    kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
     kmp.install(
         name = "kmp_deps",
         artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
@@ -523,9 +523,9 @@ kmp = module_extension(
       version; deleting the lock file re-resolves everything.
 
       Private repositories authenticate through `NETRC` or a Bazel credential helper, configured
-      through `RULES_KOTLIN_EXTERNAL_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`):
+      through `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` (or `KMP_RESOLVER_CREDENTIAL_HELPER`):
       `[scope=]path` entries separated by `;`, `%workspace%` standing for the workspace root, e.g.
-      `common --repo_env=RULES_KOTLIN_EXTERNAL_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.
+      `common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.
       The `..._TIMEOUT` and `..._CACHE_DURATION` counterparts follow Bazel's duration syntax.
     """,
 )

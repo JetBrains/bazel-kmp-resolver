@@ -6,7 +6,7 @@
 # through `kmp.resolver(version = ..., sha256 = {...})` instead.
 #
 #     ./kotlin do buildNativeImage                                   # repository root
-#     rules_kotlin_external/examples/stage-local-resolver.sh
+#     rules_kotlin_dependencies/examples/stage-local-resolver.sh
 
 set -euo pipefail
 

@@ -6,7 +6,7 @@
 # `<output_base>/kmp-resolver-cache`, is created only when the resolver runs: its absence after an
 # expunge proves a facts hit, its presence proves a re-resolution.
 #
-#     rules_kotlin_external/examples/facts-behavior.sh
+#     rules_kotlin_dependencies/examples/facts-behavior.sh
 
 set -euo pipefail
 
