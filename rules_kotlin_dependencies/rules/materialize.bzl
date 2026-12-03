@@ -616,6 +616,13 @@ def _render_android_group_target(target):
 # konan_target — the platform attribute: the same library resolves once per
 # konan target, each hub carrying its platform-specific klib.
 # -----------------------------------------------------------------------------
+def _merged_dependency_labels(target):
+    """Flat, sorted, deduplicated dependency labels for klib-based targets (`klib` and `wasmjs`)."""
+    merged = {}
+    for label in target["deps"] + target["exported_deps"]:
+        merged[label] = True
+    return sorted(merged.keys())
+
 def _render_klib_import(target):
     """The `klib_import` of a library's klib for the konan target, and one per C-interop klib; the
     C-interop klibs get their own targets instead of being wired into the main target's deps."""
@@ -626,8 +633,7 @@ def _render_klib_import(target):
         "    konan_target = %s," % _quote(target["konan_target"]),
     ]
     lines.extend(_render_source_jar_attr(target))
-    lines.extend(_render_label_list_attr("deps", target["deps"]))
-    lines.extend(_render_label_list_attr("exported_deps", target["exported_deps"]))
+    lines.extend(_render_label_list_attr("deps", _merged_dependency_labels(target)))
     lines.append(")")
 
     for index, cinterop_klib in enumerate(target["cinterop_klibs"]):
@@ -647,8 +653,7 @@ def _render_klib_group_target(target):
         "klib_library(",
         "    name = %s," % _quote(target["name"]),
     ]
-    lines.extend(_render_label_list_attr("deps", target["deps"]))
-    lines.extend(_render_label_list_attr("exported_deps", target["exported_deps"]))
+    lines.extend(_render_label_list_attr("deps", _merged_dependency_labels(target)))
     lines.append(")")
     return lines
 
@@ -666,8 +671,7 @@ def _render_wasmjs_import(target):
         "    klib = %s," % _quote(target["klib"]),
     ]
     lines.extend(_render_source_jar_attr(target))
-    lines.extend(_render_label_list_attr("deps", target["deps"]))
-    lines.extend(_render_label_list_attr("exported_deps", target["exported_deps"]))
+    lines.extend(_render_label_list_attr("deps", _merged_dependency_labels(target)))
     lines.extend(_render_string_dict_attr("npm_packages", target["npm_packages"]))
     lines.append(")")
     return lines
@@ -678,8 +682,7 @@ def _render_wasmjs_group_target(target):
         "wasmjs_library(",
         "    name = %s," % _quote(target["name"]),
     ]
-    lines.extend(_render_label_list_attr("deps", target["deps"]))
-    lines.extend(_render_label_list_attr("exported_deps", target["exported_deps"]))
+    lines.extend(_render_label_list_attr("deps", _merged_dependency_labels(target)))
     lines.append(")")
     return lines
 

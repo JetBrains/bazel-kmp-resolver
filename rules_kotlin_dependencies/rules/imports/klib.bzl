@@ -26,55 +26,76 @@ Deliberately minimal: `klib_import` exposes the `.klib` and its transitive `.kli
 # KotlinNativeTarget, not just a klib file.)
 #
 # THE CONTRACT with the generated BUILD files (materialize.bzl):
-#   klib_import(klib, source_jar?, konan_target, deps, exported_deps)
-#   klib_library(name, deps, exported_deps)
+#   klib_import(klib, source_jar?, konan_target, deps)
+#   klib_library(name, deps)
 # with C-interop klibs as SEPARATE `klib_import(<name>_cinterop_<n>)`
 # targets — a library's cinterops are its own link inputs, not automatic
 # dependencies of the library's dependents.
 # =============================================================================
 
 KlibInfo = provider(
-    doc = "An imported `.klib` Kotlin/Native library and its transitive `.klib` files.",
+    doc = "An imported `.klib` Kotlin/Native library and its transitive `.klib` and source closures.",
     fields = {
-        "klib": "The `.klib` file of the library, or `None` for a dependency-only `klib_library`.",
-        "source_jar": "The sources jar of the library, when fetched.",
-        "konan_target": "The Kotlin/Native target the klib was compiled for, e.g. `ios_arm64`, or `None` for `klib_library`.",
+        "klibs": "Direct `.klib` files of this target (`list[File]`; empty for a dependency-only `klib_library`).",
         "transitive_klibs": "The `depset` of `.klib` files for this library and its transitive dependencies.",
+        "source_jars": "Direct sources jars of this target (`list[File]`; empty when not fetched or for `klib_library`).",
+        "transitive_source_jars": "The `depset` of sources jars for this library and its transitive dependencies.",
+        "konan_target": "The Kotlin/Native target the klib was compiled for, e.g. `ios_arm64`, or `None` when no dependency declares one.",
     },
 )
 
-def _transitive_files(deps):
-    return depset(transitive = [dep[DefaultInfo].files for dep in deps])
-
-# Direct + transitive `.klib` files, skipping dependencies without `KlibInfo`
-# — a native hub mixes `klib_import` with `klib_library` only, but a
-# swapped-in import rule from a consumer may introduce other kinds; tolerance
-# costs nothing.
 def _transitive_klibs(direct, deps):
     return depset(
         direct,
-        transitive = [dep[KlibInfo].transitive_klibs for dep in deps if KlibInfo in dep],
+        transitive = [dep[KlibInfo].transitive_klibs for dep in deps],
     )
+
+def _transitive_source_jars(direct, deps):
+    return depset(
+        direct,
+        transitive = [dep[KlibInfo].transitive_source_jars for dep in deps],
+    )
+
+def _resolve_konan_target(declared, deps):
+    """Validates that all dependencies match `declared` (when set) and agree on a single `konan_target`."""
+    resolved = declared
+    for dep in deps:
+        dep_target = dep[KlibInfo].konan_target
+        if dep_target == None:
+            continue
+        if resolved == None:
+            resolved = dep_target
+        elif dep_target != resolved:
+            fail(
+                "konan_target mismatch: expected %r, but dependency %s has konan_target %r" % (
+                    resolved,
+                    dep.label,
+                    dep_target,
+                ),
+            )
+    return resolved
 
 # -----------------------------------------------------------------------------
 # _klib_import_impl(ctx) — one `.klib` as files + KlibInfo. DefaultInfo
-# carries the klib (and sources jar) plus the dependency tree's files, so
-# building a klib target downloads everything it takes to link against it.
+# carries the transitive `.klib` closure so building a klib target downloads
+# everything it takes to link against it; sources ride along in KlibInfo and
+# the `_source_jars` output group (matching rules_java).
 # -----------------------------------------------------------------------------
 def _klib_import_impl(ctx):
-    files = [ctx.file.klib]
-    if ctx.file.source_jar != None:
-        files.append(ctx.file.source_jar)
-    all_deps = ctx.attr.deps + ctx.attr.exported_deps
+    konan_target = _resolve_konan_target(ctx.attr.konan_target, ctx.attr.deps)
+    direct_klibs = [ctx.file.klib]
+    direct_source_jars = [ctx.file.source_jar] if ctx.file.source_jar != None else []
+    transitive_klibs = _transitive_klibs(direct_klibs, ctx.attr.deps)
+    transitive_source_jars = _transitive_source_jars(direct_source_jars, ctx.attr.deps)
     return [
-        DefaultInfo(
-            files = depset(files, transitive = [_transitive_files(all_deps)]),
-        ),
+        DefaultInfo(files = transitive_klibs),
+        OutputGroupInfo(_source_jars = transitive_source_jars),
         KlibInfo(
-            klib = ctx.file.klib,
-            source_jar = ctx.file.source_jar,
-            konan_target = ctx.attr.konan_target,
-            transitive_klibs = _transitive_klibs([ctx.file.klib], all_deps),
+            klibs = direct_klibs,
+            transitive_klibs = transitive_klibs,
+            source_jars = direct_source_jars,
+            transitive_source_jars = transitive_source_jars,
+            konan_target = konan_target,
         ),
     ]
 
@@ -95,10 +116,8 @@ klib_import = rule(
             doc = "The Kotlin/Native target the klib was compiled for, e.g. `ios_arm64`.",
         ),
         "deps": attr.label_list(
-            doc = "The library's link dependencies.",
-        ),
-        "exported_deps": attr.label_list(
-            doc = "The dependencies compile-visible to the dependents of this library.",
+            providers = [KlibInfo],
+            doc = "The library's compile and link dependencies.",
         ),
     },
     doc = "A prebuilt `.klib` and its transitive `.klib` files exposed through `KlibInfo`.",
@@ -106,19 +125,23 @@ klib_import = rule(
 
 # -----------------------------------------------------------------------------
 # _klib_group_impl(ctx) — a dependency-only native library: carries no klib
-# for this konan target, only dependency edges. konan_target = None in
-# the provider: it has nothing platform-specific of its own.
+# of its own, only dependency edges. Propagates `konan_target` when its
+# dependencies declare one and fails if dependencies disagree on target.
 # -----------------------------------------------------------------------------
 def _klib_group_impl(ctx):
     """A library of the target carrying no klib, only dependencies: it forwards them."""
-    all_deps = ctx.attr.deps + ctx.attr.exported_deps
+    konan_target = _resolve_konan_target(None, ctx.attr.deps)
+    transitive_klibs = _transitive_klibs([], ctx.attr.deps)
+    transitive_source_jars = _transitive_source_jars([], ctx.attr.deps)
     return [
-        DefaultInfo(files = _transitive_files(all_deps)),
+        DefaultInfo(files = transitive_klibs),
+        OutputGroupInfo(_source_jars = transitive_source_jars),
         KlibInfo(
-            klib = None,
-            source_jar = None,
-            konan_target = None,
-            transitive_klibs = _transitive_klibs([], all_deps),
+            klibs = [],
+            transitive_klibs = transitive_klibs,
+            source_jars = [],
+            transitive_source_jars = transitive_source_jars,
+            konan_target = konan_target,
         ),
     ]
 
@@ -126,10 +149,8 @@ klib_library = rule(
     implementation = _klib_group_impl,
     attrs = {
         "deps": attr.label_list(
-            doc = "The library's link dependencies.",
-        ),
-        "exported_deps": attr.label_list(
-            doc = "The dependencies compile-visible to the dependents of this library.",
+            providers = [KlibInfo],
+            doc = "The library's compile and link dependencies.",
         ),
     },
     doc = "A dependency-only native library: no klib of its own, forwarding transitive `.klib` files.",

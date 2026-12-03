@@ -72,8 +72,8 @@ _MANIFEST_JSON = """
           "platform": "ios_arm64",
           "id": "org.example:lib:1.0",
           "variantId": "org.example:lib-ios:1.0",
-          "dependencies": [],
-          "exportedDependencies": [],
+          "dependencies": ["org.example:dep"],
+          "exportedDependencies": ["org.example:dep", "org.example:api"],
           "artifacts": [
             {
               "type": "Klib",
@@ -97,8 +97,8 @@ _MANIFEST_JSON = """
           "platform": "wasm_js",
           "id": "org.example:lib:1.0",
           "variantId": "org.example:lib-wasm-js:1.0",
-          "dependencies": [],
-          "exportedDependencies": [],
+          "dependencies": ["org.example:dep"],
+          "exportedDependencies": ["org.example:dep", "org.example:api"],
           "artifacts": [
             {
               "type": "Klib",
@@ -121,6 +121,53 @@ _MANIFEST_JSON = """
           "platform": "linux_x64",
           "id": "org.example:lib:1.0",
           "variantId": "org.example:lib-linux:1.0",
+          "dependencies": ["org.example:dep"],
+          "exportedDependencies": ["org.example:api"],
+          "artifacts": []
+        }
+      ]
+    },
+    "org.example:api:1.0": {
+      "id": "org.example:api:1.0",
+      "variants": [
+        {
+          "platform": "ios_arm64",
+          "id": "org.example:api:1.0",
+          "variantId": "org.example:api-ios:1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha256-api-ios",
+              "groupId": "org.example",
+              "artifactId": "api-ios",
+              "version": "1.0",
+              "urls": ["https://example.com/maven/org/example/api-ios/1.0/api-ios-1.0.klib"]
+            }
+          ]
+        },
+        {
+          "platform": "wasm_js",
+          "id": "org.example:api:1.0",
+          "variantId": "org.example:api-wasm-js:1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha256-api-wasm",
+              "groupId": "org.example",
+              "artifactId": "api-wasm-js",
+              "version": "1.0",
+              "urls": ["https://example.com/maven/org/example/api-wasm-js/1.0/api-wasm-js-1.0.klib"]
+            }
+          ]
+        },
+        {
+          "platform": "linux_x64",
+          "id": "org.example:api:1.0",
+          "variantId": "org.example:api-linux:1.0",
           "dependencies": [],
           "exportedDependencies": [],
           "artifacts": []
@@ -146,6 +193,48 @@ _MANIFEST_JSON = """
               "urls": ["https://example.com/maven/org/example/dep/1.0/dep-1.0.jar"]
             }
           ]
+        },
+        {
+          "platform": "ios_arm64",
+          "id": "org.example:dep:1.0",
+          "variantId": "org.example:dep-ios:1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha256-dep-ios",
+              "groupId": "org.example",
+              "artifactId": "dep-ios",
+              "version": "1.0",
+              "urls": ["https://example.com/maven/org/example/dep-ios/1.0/dep-ios-1.0.klib"]
+            }
+          ]
+        },
+        {
+          "platform": "wasm_js",
+          "id": "org.example:dep:1.0",
+          "variantId": "org.example:dep-wasm-js:1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": [
+            {
+              "type": "Klib",
+              "integrity": "sha256-dep-wasm",
+              "groupId": "org.example",
+              "artifactId": "dep-wasm-js",
+              "version": "1.0",
+              "urls": ["https://example.com/maven/org/example/dep-wasm-js/1.0/dep-wasm-js-1.0.klib"]
+            }
+          ]
+        },
+        {
+          "platform": "linux_x64",
+          "id": "org.example:dep:1.0",
+          "variantId": "org.example:dep-linux:1.0",
+          "dependencies": [],
+          "exportedDependencies": [],
+          "artifacts": []
         }
       ]
     }
@@ -231,8 +320,8 @@ def _jvm_render_test_impl(ctx):
 
     return unittest.end(env)
 
-# Locks in: the rendered konan BUILD file — konan_target attr, and the
-# C-interop klib as its own positional target.
+# Locks in: the rendered konan BUILD file — konan_target attr, flat merged
+# deps, and the C-interop klib as its own positional target.
 def _konan_render_test_impl(ctx):
     env = unittest.begin(ctx)
     rendered = _rendered("ios_arm64")
@@ -242,10 +331,20 @@ def _konan_render_test_impl(ctx):
     asserts.true(env, "konan_target = \"ios_arm64\"," in rendered)
     asserts.true(env, "name = \"org_example_lib_ios_1_0_cinterop_0\"," in rendered)
 
+    # Dependencies and exportedDependencies collapse into one sorted, deduplicated deps list.
+    expected_deps = "\n".join([
+        "    deps = [",
+        "        \":org_example_api\",",
+        "        \":org_example_dep\",",
+        "    ],",
+    ])
+    asserts.true(env, expected_deps in rendered, "klib_import merges deps and exportedDependencies")
+    asserts.true(env, "exported_deps" not in rendered, "klib_import does not emit exported_deps")
+
     return unittest.end(env)
 
-# Locks in: the rendered wasmjs BUILD file — the npm_packages dict wired
-# to the http_archive repository label.
+# Locks in: the rendered wasmjs BUILD file — flat merged deps and the
+# npm_packages dict wired to the http_archive repository label.
 def _wasmjs_render_test_impl(ctx):
     env = unittest.begin(ctx)
     rendered = _rendered("wasmjs")
@@ -254,10 +353,20 @@ def _wasmjs_render_test_impl(ctx):
     asserts.true(env, "name = \"org_example_lib_wasm_js_1_0\"," in rendered)
     asserts.true(env, "\"js-joda-time\": \"@kmp_deps.npm_js_joda_time_3_2_0_http//:package\"," in rendered)
 
+    # Dependencies and exportedDependencies collapse into one sorted, deduplicated deps list.
+    expected_deps = "\n".join([
+        "    deps = [",
+        "        \":org_example_api\",",
+        "        \":org_example_dep\",",
+        "    ],",
+    ])
+    asserts.true(env, expected_deps in rendered, "wasmjs_import merges deps and exportedDependencies")
+    asserts.true(env, "exported_deps" not in rendered, "wasmjs_import does not emit exported_deps")
+
     return unittest.end(env)
 
 # Locks in: the rendered redirect — the platform's group rule with no
-# import of anything.
+# import of anything and flat merged deps.
 def _redirect_render_test_impl(ctx):
     env = unittest.begin(ctx)
     rendered = _rendered("linux_x64")
@@ -266,6 +375,15 @@ def _redirect_render_test_impl(ctx):
     asserts.true(env, "klib_library(" in rendered)
     asserts.true(env, "name = \"org_example_lib_linux_1_0\"," in rendered)
     asserts.true(env, "klib_import(" not in rendered, "no klib to import")
+
+    expected_deps = "\n".join([
+        "    deps = [",
+        "        \":org_example_api\",",
+        "        \":org_example_dep\",",
+        "    ],",
+    ])
+    asserts.true(env, expected_deps in rendered, "klib_library merges deps and exportedDependencies")
+    asserts.true(env, "exported_deps" not in rendered, "klib_library does not emit exported_deps")
 
     return unittest.end(env)
 
