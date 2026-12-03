@@ -4,10 +4,10 @@
 # A directory with a MODULE.bazel is its own Bazel workspace (build
 # root): `bazel` commands run against the nearest one above the current
 # directory. This example resolves one library (kotlinx-coroutines-core)
-# for the `jvm` platform and compiles a Java class against it — the whole
+# for the `jvm` platform and compiles a Kotlin binary against it — the whole
 # pipeline in miniature: the kmp extension runs the resolver, materializes
-# the artifact repositories and the `kmp_deps_jvm` hub, and the
-# java_library in BUILD.bazel consumes the generated target's JavaInfo.
+# the artifact repositories and the `kotlin_jvm` hub, and the
+# kt_jvm_binary in BUILD.bazel consumes the generated target's JavaInfo.
 #
 # The three ingredients EVERY consumer needs (the other examples repeat
 # this shape for their platforms):
@@ -17,9 +17,10 @@
 #   * `use_repo` — the generated repositories to make visible by name.
 # =============================================================================
 
-# rules_java provides the `java_library` the BUILD.bazel below loads
-# (Bazel 9 keeps no built-in JVM rules — see the module's MODULE.bazel).
+# rules_java provides JavaInfo for the generated JVM import target (Bazel 9
+# keeps no built-in JVM rules), while rules_kotlin provides Kotlin JVM rules.
 bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_kotlin", version = "2.4.21")
 bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 
 # The examples consume the rules from this repository: the override points at rules_kotlin_dependencies/.
@@ -37,11 +38,11 @@ local_path_override(
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
 # One install: coroutines, for the JVM, from Maven Central. The name
-# `kmp_deps` (the default) prefixes the generated repositories; the
+# `kotlin` install name prefixes the generated repositories; the
 # dependencies/platforms/repositories attributes are the resolver's inputs
 # and the fact key's material (see rules/facts.bzl).
 kmp.install(
-    name = "kmp_deps",
+    name = "kotlin",
     dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm"],
     repositories = ["https://repo1.maven.org/maven2"],
@@ -59,9 +60,9 @@ kmp.resolver(
     },
 )
 
-# Make the generated JVM hub visible as `@kmp_deps_jvm` — the name
+# Make the generated JVM hub visible as `@kotlin_jvm` — the name
 # BUILD.bazel's deps reference. (`//file:file`-style artifact repositories
 # need no use_repo: they are referenced only from INSIDE the hub's
 # generated BUILD file.) Laziness in action: nothing resolves until a
-# target actually references `@kmp_deps_jvm//...`.
-use_repo(kmp, "kmp_deps_jvm")
+# target actually references `@kotlin_jvm//...`.
+use_repo(kmp, "kotlin_jvm")

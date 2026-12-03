@@ -10,27 +10,27 @@
 #     because the kmp.resolver tag in MODULE.bazel points at `//:resolver-
 #     local` from OUTSIDE this package (MODULE.bazel evaluates as its own
 #     context, not as part of this package),
-#   * java_library — a real JVM target compiling src/App.java, with its
+#   * kt_jvm_binary — a real JVM target compiling src/App.kt, with its
 #     deps pointing INTO the generated hub repository. The versionless
 #     alias resolves (see materialize.bzl) to the `jvm_library` wrapper
 #     whose JavaInfo — and whose exported dependency closure — ends up on
 #     this classpath: exactly how a Gradle `implementation` edge resolves
 #     to a resolved artifact.
 #
-# Building it all:   cd examples/jvm && bazel build //:app
+# Building and running it:   cd examples/jvm && bazel run //:app
 # (or `./kotlin do buildBazel` from the repository root, which builds
 # every example's targets against the freshly built resolver.)
 # =============================================================================
 
-load("@rules_java//java:defs.bzl", "java_library")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_binary")
 
 # The staged, locally built resolver binary the kmp.resolver tag above points to.
 exports_files(["resolver-local"])
 
-# A JVM library consuming a resolved KMP dependency through the versionless alias of the generated
-# hub repository, which resolves to the `jvm_library` wrapper carrying the jar's `JavaInfo`.
-java_library(
+# A Kotlin JVM binary using kotlinx.coroutines from the generated hub repository.
+kt_jvm_binary(
     name = "app",
-    srcs = ["src/App.java"],
-    deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"],
+    srcs = ["src/App.kt"],
+    main_class = "example.AppKt",
+    deps = ["@kotlin_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"],
 )

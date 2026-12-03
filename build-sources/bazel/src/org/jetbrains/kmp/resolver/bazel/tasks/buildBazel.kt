@@ -44,7 +44,7 @@ fun buildBazel(
  */
 private val EXAMPLE_TARGETS: Map<String, List<String>> =
     mapOf(
-        // A JVM library compiling against the resolved coroutines jar.
+        // A Kotlin JVM binary running a coroutine from the resolved coroutines jar.
         "jvm" to listOf("//:app"),
         // The wasmjs klib and the NPM packages of its embedded package.json.
         "wasmjs" to listOf("@kmp_deps_wasmjs//:org_jetbrains_kotlinx_kotlinx_datetime"),
