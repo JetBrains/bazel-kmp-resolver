@@ -211,7 +211,7 @@ def _validated_install(module_ctx, tag, index):
 
     return struct(
         name = name,
-        artifacts = tag.dependencies,
+        dependencies = tag.dependencies,
         platforms = platforms,
         repositories = tag.repositories,
         substitutions = tag.substitutions,
@@ -249,14 +249,14 @@ def _kmp_extension_impl(module_ctx):
     # 2. WHY an empty install instead of nothing: evaluation is lazy but
     # `use_repo(kmp, "kotlin_jvm")` still declares the NAME, and a build
     # referencing it must find a repository. The synthetic install resolves
-    # nothing (empty artifacts → the canned empty manifest) yet generates
+    # nothing (empty dependencies → the canned empty manifest) yet generates
     # all 22 hub repositories — consistent with any install, just empty.
     # `root_module_has_non_dev_dependency` classifies it as a dev repo
     # when the root module never declares a non-dev use of the extension.
     if not installs:
         installs = [struct(
             name = _DEFAULT_INSTALL_NAME,
-            artifacts = [],
+            dependencies = [],
             platforms = PLATFORMS,
             repositories = [],
             substitutions = {},
@@ -272,12 +272,12 @@ def _kmp_extension_impl(module_ctx):
             is_dev = not module_ctx.root_module_has_non_dev_dependency,
         )]
 
-    installs_with_artifacts = [install for install in installs if install.artifacts]
+    installs_with_dependencies = [install for install in installs if install.dependencies]
     pin = None
     node_distribution = None
     resolver_urls = None
     host = None
-    if installs_with_artifacts:
+    if installs_with_dependencies:
         if resolver_tag == None:
             resolver_tag = struct(
                 url = {},
@@ -288,7 +288,7 @@ def _kmp_extension_impl(module_ctx):
         host = host_key(module_ctx)
         resolver_urls = resolver_url_map(resolver_tag)
         pin = resolver_pin(module_ctx, resolver_tag, host, resolver_urls)
-        if any(["wasmjs" in install.platforms for install in installs_with_artifacts]):
+        if any(["wasmjs" in install.platforms for install in installs_with_dependencies]):
             node_distribution = node_pin(resolver_tag, host)
 
     binary = None
@@ -297,7 +297,7 @@ def _kmp_extension_impl(module_ctx):
     direct_repository_names = []
     dev_repository_names = []
     for install in installs:
-        if not install.artifacts:
+        if not install.dependencies:
             resolution_json = EMPTY_RESOLUTION_JSON
         else:
             wants_node = "wasmjs" in install.platforms
@@ -501,7 +501,7 @@ kmp = module_extension(
     },
     doc = """
       Kotlin Multiplatform dependency extension, the `rules_jvm_external` `maven.install` counterpart
-      for KMP dependencies: resolves [artifacts] against [repositories] per [platform].
+      for KMP dependencies: resolves [dependencies] against [repositories] per [platform].
 
       It generates one `<name>_<platform>` repository per platform with one import target per library
       (wrapping its `http_file`-backed artifacts), versionless aliases per library and per variant,

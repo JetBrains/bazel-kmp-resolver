@@ -39,7 +39,7 @@ load(
 def _install(**overrides):
     attributes = dict(
         name = "kmp_deps",
-        artifacts = ["org.example:lib:1.0"],
+        dependencies = ["org.example:lib:1.0"],
         platforms = ["jvm"],
         repositories = ["https://example.com/maven"],
         substitutions = {},
@@ -61,6 +61,25 @@ def _determinism_test_impl(ctx):
     asserts.true(env, RESOLUTION_FACTS_SCHEMA in first, "the fact key carries the schema")
     asserts.true(env, MANIFEST_SCHEMA_VERSION in first, "the fact key carries the manifest schema")
 
+    asserts.equals(
+        env,
+        json.encode([
+            RESOLUTION_FACTS_SCHEMA,
+            MANIFEST_SCHEMA_VERSION,
+            "kmp_deps",
+            "sha",
+            ["jvm"],
+            ["org.example:lib:1.0"],
+            ["https://example.com/maven"],
+            [],
+            [],
+            "",
+            None,
+        ]),
+        resolution_fact_key(_install(), "sha"),
+        "renaming the field preserves the fact-key layout",
+    )
+
     return unittest.end(env)
 
 def _invalidation_test_impl(ctx):
@@ -72,7 +91,7 @@ def _invalidation_test_impl(ctx):
     asserts.true(env, base != resolution_fact_key(_install(), "sha-2"), "the resolver sha256 is in the key")
 
     # A dependency definition change re-resolves.
-    asserts.true(env, base != resolution_fact_key(_install(artifacts = ["org.example:lib:2.0"]), "sha-1"), "the artifacts are in the key")
+    asserts.true(env, base != resolution_fact_key(_install(dependencies = ["org.example:lib:2.0"]), "sha-1"), "the dependencies are in the key")
     asserts.true(env, base != resolution_fact_key(_install(platforms = ["jvm", "wasmjs"]), "sha-1"), "the platforms are in the key")
     asserts.true(env, base != resolution_fact_key(_install(repositories = ["https://example.com/maven", "https://example.com/other"]), "sha-1"), "the repositories are in the key")
     asserts.true(env, base != resolution_fact_key(_install(substitutions = {"org.example:lib": "org.example:lib-shim:1.0"}), "sha-1"), "the substitutions are in the key")

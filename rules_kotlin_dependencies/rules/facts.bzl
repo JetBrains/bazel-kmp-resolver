@@ -65,7 +65,7 @@ RESOLUTION_FACTS_SCHEMA = "rules_kotlin_dependencies.resolution.v2"
 MANIFEST_SCHEMA_VERSION = "manifest.v1"
 
 # A resolution the resolver does not need to compute: an install without
-# artifacts. Why bother at all? An install always gets its per-platform
+# dependencies. Why bother at all? An install always gets its per-platform
 # repositories — because a consumer may `use_repo(kmp, "kotlin_jvm")` and
 # reference targets in it even when the install resolves nothing, and Bazel
 # evaluation is lazy: an `use_repo`'d repository that a build references but
@@ -85,7 +85,7 @@ EMPTY_RESOLUTION_JSON = json.encode({
 # from the validated install (see rules/extensions.bzl for the validation and
 # the meaning of each field). Order-sensitive inputs keep their declared
 # order in the key:
-#   * artifacts — declared order is user intent,
+#   * dependencies — declared order is user intent,
 #   * repositories — lookup order genuinely changes the resolution,
 # while order-insensitive inputs are normalized sorted:
 #   * platforms — flags to the resolver, order irrelevant,
@@ -104,7 +104,7 @@ def resolution_fact_key(install, resolver_identity, node_identity = None):
         install.name,
         resolver_identity,
         sorted(install.platforms),
-        install.artifacts,
+        install.dependencies,
         install.repositories,
         sorted_dict_items(install.substitutions),
         sorted_dict_items(install.npm_package_version_overrides),

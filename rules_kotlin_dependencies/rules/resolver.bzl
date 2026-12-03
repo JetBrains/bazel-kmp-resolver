@@ -316,7 +316,7 @@ def resolver_binary(module_ctx, pin):
 # their declared order and which are sorted is deliberate:
 #   * repositories — DECLARED order: it is the lookup order, and a
 #     different order can resolve differently,
-#   * artifacts — DECLARED order: user intent (BOMs first matters),
+#   * dependencies — DECLARED order: user intent (BOMs first matters),
 #   * platforms, substitutions, npm overrides — SORTED: order-free flags,
 #     sorted purely for deterministic command lines.
 #
@@ -362,7 +362,7 @@ def resolve_fresh(module_ctx, install, binary, node):
         args.extend(["--node-executable", node.node, "--npm-cli-js", node.npm_cli_js])
     for platform in sorted(install.platforms):
         args.extend(["--platform", platform])
-    for coordinate in install.artifacts:
+    for coordinate in install.dependencies:
         args.extend(["--coordinate", coordinate])
     for repository in install.repositories:
         args.extend(["--repository", repository])
