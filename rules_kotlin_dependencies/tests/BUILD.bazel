@@ -17,12 +17,14 @@
 # rules_kotlin_dependencies/ directory.
 
 load(":facts_test.bzl", "facts_test_suite")
+load(":imports_test.bzl", "imports_test_suite")
 load(":manifest_test.bzl", "manifest_test_suite")
 load(":materialize_test.bzl", "materialize_test_suite")
 load(":naming_test.bzl", "naming_test_suite")
 load(":resolver_test.bzl", "resolver_test_suite")
 
 facts_test_suite(name = "facts_test")
+imports_test_suite(name = "imports_test")
 manifest_test_suite(name = "manifest_test")
 materialize_test_suite(name = "materialize_test")
 naming_test_suite(name = "naming_test")

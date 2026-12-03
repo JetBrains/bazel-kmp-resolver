@@ -1,26 +1,27 @@
 """Default WasmJS import rules, the instantiation target of the `wasmjs` platform hub repositories.
 
 Deliberately minimal: `wasmjs_import` exposes the `.klib`, the NPM packages declared by the
-`package.json` embedded in it, and the dependency tree as files and a `WasmJsInfo` provider. Real
-compilation and linking plug in a toolchain's import rules — e.g. rules_jvm provides
-`wasmjs_import` — through the `wasmjs_import_bzl` label of the `kmp.install(...)` tag.
+`package.json` embedded in it, and its transitive `.klib` and NPM package closure through
+`DefaultInfo` and a `WasmJsInfo` provider. Real compilation and linking plug in a toolchain's
+import rules through the `wasmjs_import_bzl` label of the `kmp.install(...)` tag.
 """
 
 # =============================================================================
 # TUTORIAL — rules/imports/wasmjs.bzl: klibs WITH an npm closure
 #
-# Same skeleton as klib.bzl and android.bzl (see those banners for the
-# provider mechanics — read android.bzl first). The wasmjs story adds one
-# thing on top: a wasmjs klib EMBEDS a package.json declaring its npm
-# dependencies; the resolver resolved that closure (with hermetic npm —
-# resolver.bzl), each package became an http_archive repository
-# (repositories.bzl), and the generated BUILD file passes the package
-# labels into the `npm_packages` attribute here:
+# Same skeleton as klib.bzl: one `wasmjs_import` per prebuilt `.klib`, one
+# `wasmjs_library` for dependency-only targets, and a `WasmJsInfo` provider
+# carrying flat transitive depsets. The wasmjs story adds one thing on top:
+# a wasmjs klib EMBEDS a package.json declaring its npm dependencies; the
+# resolver resolved that closure (with hermetic npm — resolver.bzl), each
+# package became an http_archive repository (repositories.bzl), and the
+# generated BUILD file passes the package labels into the `npm_packages`
+# attribute here:
 #
 #   wasmjs_import(
 #       name = "...",
-#       klib = "@kmp_deps...._http//file:file",
-#       npm_packages = {"js-joda-time": "@kmp_deps.npm_js_joda_time_3_2_0_http//:package", ...},
+#       klib = "@kotlin...._http//file:file",
+#       npm_packages = {"js-joda-time": "@kotlin.npm_js_joda_time_3_2_0_http//:package", ...},
 #       deps = ..., exported_deps = ...,
 #   )
 #
@@ -29,10 +30,12 @@ compilation and linking plug in a toolchain's import rules — e.g. rules_jvm pr
 # TARGET (already resolved): `ctx.attr.npm_packages.values()` yields the
 # package TARGETS, each contributing its DefaultInfo.files (the extracted
 # package tree) to this target's files — so building a wasmjs library
-# materializes its npm closure too. The provider carries the dict as-is:
-# a real toolchain linking wasm needs to know WHERE each package's files
-# live (they must be placed next to the produced .mjs at load time), so
-# the name→target mapping, not just a file union, is the useful shape.
+# materializes its npm closure too. The provider carries the direct dict as
+# `npm_packages` and the transitive closure as a `depset` of `(name, target)`
+# tuples in `transitive_npm_packages`: a real toolchain linking wasm needs to
+# know WHERE each package's files live (they must be placed next to the
+# produced .mjs at load time), so the name→target pairing, not just a file
+# union, is the useful shape.
 #
 # THE CONTRACT with the generated BUILD files (materialize.bzl):
 #   wasmjs_import(klib, source_jar?, npm_packages, deps, exported_deps)
@@ -40,25 +43,29 @@ compilation and linking plug in a toolchain's import rules — e.g. rules_jvm pr
 # =============================================================================
 
 WasmJsInfo = provider(
-    doc = "An imported `wasmjs` klib, its NPM packages, and its dependency tree.",
+    doc = "An imported `wasmjs` klib, its NPM packages, and its transitive `.klib` and NPM closure.",
     fields = {
-        "klib": "The `.klib` file of the library, None for a redirect to its dependencies.",
+        "klib": "The `.klib` file of the library, or `None` for a dependency-only `wasmjs_library`.",
         "source_jar": "The sources jar of the library, when fetched.",
-        "npm_packages": "The NPM package targets the klib links against (dict of package name to Target).",
-        "deps": "The `WasmJsInfo`s of the library's link dependencies (depset).",
-        "exported_deps": "The `WasmJsInfo`s of the dependencies compile-visible to dependents (depset).",
+        "npm_packages": "The direct NPM package targets the klib links against (dict of package name to Target).",
+        "transitive_klibs": "The `depset` of `.klib` files for this library and its transitive dependencies.",
+        "transitive_npm_packages": "The `depset` of `(package_name, Target)` tuples for this library and its transitive dependencies.",
     },
 )
 
-# See android.bzl: nest the dependencies' DefaultInfo.files depsets.
 def _transitive_files(deps):
     return depset(transitive = [dep[DefaultInfo].files for dep in deps])
 
-# See android.bzl's _transitive_ainfos: direct + transitive provider depsets.
-def _transitive_wasmjsinfos(deps, field):
+def _transitive_klibs(direct, deps):
     return depset(
-        [dep[WasmJsInfo] for dep in deps if WasmJsInfo in dep],
-        transitive = [getattr(dep[WasmJsInfo], field) for dep in deps if WasmJsInfo in dep],
+        direct,
+        transitive = [dep[WasmJsInfo].transitive_klibs for dep in deps if WasmJsInfo in dep],
+    )
+
+def _transitive_npm_packages(direct, deps):
+    return depset(
+        direct,
+        transitive = [dep[WasmJsInfo].transitive_npm_packages for dep in deps if WasmJsInfo in dep],
     )
 
 # -----------------------------------------------------------------------------
@@ -76,13 +83,18 @@ def _wasmjs_import_impl(ctx):
         package[DefaultInfo].files
         for package in ctx.attr.npm_packages.values()
     ])
+    all_deps = ctx.attr.deps + ctx.attr.exported_deps
+    direct_npm_packages = [
+        (name, ctx.attr.npm_packages[name])
+        for name in sorted(ctx.attr.npm_packages)
+    ]
     return [
         DefaultInfo(
             files = depset(
                 files,
                 transitive = [
                     npm_package_files,
-                    _transitive_files(ctx.attr.deps + ctx.attr.exported_deps),
+                    _transitive_files(all_deps),
                 ],
             ),
         ),
@@ -90,8 +102,8 @@ def _wasmjs_import_impl(ctx):
             klib = ctx.file.klib,
             source_jar = ctx.file.source_jar,
             npm_packages = ctx.attr.npm_packages,
-            deps = _transitive_wasmjsinfos(ctx.attr.deps, "deps"),
-            exported_deps = _transitive_wasmjsinfos(ctx.attr.exported_deps, "exported_deps"),
+            transitive_klibs = _transitive_klibs([ctx.file.klib], all_deps),
+            transitive_npm_packages = _transitive_npm_packages(direct_npm_packages, all_deps),
         ),
     ]
 
@@ -117,23 +129,24 @@ wasmjs_import = rule(
             doc = "The dependencies compile-visible to the dependents of this library.",
         ),
     },
-    doc = "A prebuilt `wasmjs` klib, its NPM packages and dependency tree exposed through `WasmJsInfo`.",
+    doc = "A prebuilt `wasmjs` klib, its NPM packages, and its transitive `.klib` closure exposed through `WasmJsInfo`.",
 )
 
 # -----------------------------------------------------------------------------
-# _wasmjs_group_impl(ctx) — the wasmjs REDIRECT: no klib of its own, only
-# dependency edges; npm_packages = {} keeps the provider shape uniform.
+# _wasmjs_group_impl(ctx) — a dependency-only wasmjs library: no klib of its
+# own, only dependency edges; npm_packages = {} keeps the provider shape uniform.
 # -----------------------------------------------------------------------------
 def _wasmjs_group_impl(ctx):
-    """A library of the platform carrying no klib, only dependencies: it redirects to them."""
+    """A library of the platform carrying no klib, only dependencies: it forwards them."""
+    all_deps = ctx.attr.deps + ctx.attr.exported_deps
     return [
-        DefaultInfo(files = _transitive_files(ctx.attr.deps + ctx.attr.exported_deps)),
+        DefaultInfo(files = _transitive_files(all_deps)),
         WasmJsInfo(
             klib = None,
             source_jar = None,
             npm_packages = {},
-            deps = _transitive_wasmjsinfos(ctx.attr.deps, "deps"),
-            exported_deps = _transitive_wasmjsinfos(ctx.attr.exported_deps, "exported_deps"),
+            transitive_klibs = _transitive_klibs([], all_deps),
+            transitive_npm_packages = _transitive_npm_packages([], all_deps),
         ),
     ]
 
@@ -147,5 +160,5 @@ wasmjs_library = rule(
             doc = "The dependencies compile-visible to the dependents of this library.",
         ),
     },
-    doc = "A redirect to the library's dependencies: no klib of its own, only dependencies.",
+    doc = "A dependency-only wasmjs library: no klib of its own, forwarding transitive `.klib` and NPM dependencies.",
 )
