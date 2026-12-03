@@ -45,8 +45,8 @@ pluggable import rules of the `install` tag.
 #   and per kind: jar / aar / klib / konan_target / cinterops / npm_packages
 #
 # KINDS, per platform — a target with an artifact becomes an IMPORT rule,
-# a target without one becomes a GROUP rule (a redirect; the variant only
-# carries dependency edges — see manifest.bzl's redirects()):
+# a target without one becomes a GROUP rule (the variant only carries
+# dependency edges):
 #   jvm        jvm_import + jvm_library wrapper   (kind "jvm")
 #   jvm        jvm_library group                   (kind "jvm_group")
 #   android    aar_import, or the jvm pair when no .aar is published
@@ -555,14 +555,13 @@ def _render_jvm_target(target):
     return lines
 
 # -----------------------------------------------------------------------------
-# _render_jvm_group_target(target) — the redirect: a `jvm_library` with NO
-# jar, only dependency edges (a Compose-style variant carrying no artifact
-# of its own). The wrapper-without-import still gives consumers one stable,
-# export-carrying target to depend on.
+# _render_jvm_group_target(target) — a `jvm_library` with no jar, only
+# dependency edges (a Compose-style variant carrying no artifact of its own).
+# The wrapper-without-import still gives consumers one stable, export-carrying
+# target to depend on.
 # -----------------------------------------------------------------------------
 def _render_jvm_group_target(target):
-    """The `jvm_library` of a library carrying no jar for the platform, only dependencies: the
-    library redirects to its dependencies (e.g. JetBrains Compose's Android variants → AndroidX)."""
+    """The `jvm_library` of a library carrying no jar for the platform, only dependencies."""
     lines = [
         "jvm_library(",
         "    name = %s," % _quote(target["name"]),

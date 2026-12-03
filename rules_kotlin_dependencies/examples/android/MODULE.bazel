@@ -6,10 +6,9 @@
 #   * a real `.aar` publisher (annotation-experimental) → aar_import,
 #   * a jar-only publisher (annotation: no resources to package) → the
 #     JVM import pair as the fallback,
-#   * a REDIRECT (JetBrains Compose runtime: no Android artifact at all,
+#   * a dependency-only variant (JetBrains Compose runtime: no Android artifact,
 #     only dependency edges into AndroidX) → a sourceless android_library
-#     standing in front of the AndroidX targets (manifest.bzl's
-#     redirects()).
+#     standing in front of the AndroidX targets.
 #
 # Note the TWO repositories in lookup order: Google's Maven first, then
 # Central — androidx lives in Google's, the Compose umbrella in

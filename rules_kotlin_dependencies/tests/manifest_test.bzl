@@ -19,13 +19,13 @@
 #   * a wasm_js variant (note the manifest spelling!): a Klib + an "Npm"
 #     package (note the capital N!),
 #   * an ios_arm64 variant: a Klib + a CInteropKlib,
-#   * a linux_x64 variant: NO artifacts — the redirect case,
+#   * a linux_x64 variant: NO artifacts, but a dependency edge,
 # plus a second library (dep) resolving only on the jvm — the ordinary
 # dependency-edge case.
 #
 # THE TESTS then pin the accessors' behavior on that fixture: platform
 # name translation, variant lookup (incl. the None case), the per-kind
-# artifact accessors, the source-jar classifier pick, and redirects().
+# artifact accessors, and the source-jar classifier pick.
 # =============================================================================
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
@@ -42,7 +42,6 @@ load(
     "manifest_platform",
     "npm_packages",
     "platform_variant",
-    "redirects",
     "source_jar",
 )
 
@@ -234,7 +233,7 @@ def _platform_variant_test_impl(ctx):
 
 # Locks in: the per-kind artifact accessors on every variant shape of
 # the fixture — the dual-source-jar pick, the Aar, the klib+Npm split,
-# the cinterops, and the no-artifact redirect.
+# the cinterops, and the dependency-only variant.
 def _artifacts_test_impl(ctx):
     env = unittest.begin(ctx)
 
@@ -264,9 +263,15 @@ def _artifacts_test_impl(ctx):
     asserts.equals(env, "sha256-klib", klib(ios)["integrity"])
     asserts.equals(env, 1, len(cinterop_klibs(ios)))
 
-    # A variant with no artifact at all redirects to its dependencies.
-    asserts.true(env, redirects(linux), "the linux_x64 variant has no artifact")
-    asserts.true(env, not redirects(jvm), "the jvm variant has artifacts")
+    # A dependency-only variant has no artifact for any accessor to return.
+    asserts.equals(env, ["org.example:dep"], linux["dependencies"])
+    asserts.equals(env, [], maven_artifacts(linux))
+    asserts.equals(env, [], npm_packages(linux))
+    asserts.equals(env, None, class_path_jar(linux))
+    asserts.equals(env, None, source_jar(linux))
+    asserts.equals(env, None, aar(linux))
+    asserts.equals(env, None, klib(linux))
+    asserts.equals(env, [], cinterop_klibs(linux))
 
     return unittest.end(env)
 

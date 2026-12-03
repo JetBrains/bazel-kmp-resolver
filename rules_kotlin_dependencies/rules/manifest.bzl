@@ -3,7 +3,7 @@
 See the resolver repository's `testResources/manifest-*.json` for real examples: `libraries` keyed
 by KMP umbrella coordinate, each with per-platform `variants` carrying `dependencies` and polymorphic
 `artifacts` (`ClasspathJar`, `SourceJar`, `Klib`, `CInteropKlib`, `Aar`, `Npm`). A variant with no
-artifact only redirects to its dependencies (e.g. JetBrains Compose's Android variants → AndroidX).
+artifact can still carry dependencies (e.g. JetBrains Compose's Android variants → AndroidX).
 """
 
 # =============================================================================
@@ -54,9 +54,9 @@ artifact only redirects to its dependencies (e.g. JetBrains Compose's Android va
 #       by the resolver's serialization and its golden tests. A lowercase
 #       guess here was a real bug during the port.
 #
-# A variant may also carry NO artifact at all: then it only redirects to its
-# dependencies — the classic case is JetBrains Compose on Android, whose
-# variants just point at the AndroidX publications. `redirects()` below.
+# A variant may also carry no artifact at all while still carrying dependency
+# edges — the classic case is JetBrains Compose on Android, whose variants
+# just point at the AndroidX publications.
 #
 # VALIDATION PHILOSOPHY: this module spans two independently released
 # projects — the resolver that writes the manifest and these rules that read
@@ -299,19 +299,3 @@ def source_jar(variant):
             variant["platform"],
         ))
     return candidates[0] if candidates else None
-
-# -----------------------------------------------------------------------------
-# redirects(variant) — whether a variant carries no artifact at all, only
-# dependency edges.
-#
-# The Compose case: `org.jetbrains.compose.runtime:runtime` publishes nothing
-# for Android itself; its Android variant merely lists the AndroidX
-# publications as dependencies. The hub repository materializes it as a
-# sourceless group target standing in front of those dependencies, so a
-# consumer depending on the Compose target transitively gets AndroidX —
-# Gradle lens: exactly what a module replacement / alias does in a resolution
-# strategy, except here the RESOLVER computed the edge and we just honor it.
-# -----------------------------------------------------------------------------
-def redirects(variant):
-    """Whether the variant carries no artifact, only dependencies (a redirect, e.g. JetBrains Compose → AndroidX)."""
-    return not variant["artifacts"]
