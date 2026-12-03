@@ -39,8 +39,8 @@ Swap both through the `jvm_import_bzl` label of the `kmp.install(...)` tag.
 # `jvm_library(name, exports, runtime_deps)` by these exact symbol names.
 # A consumer replaces this whole FILE via the install tag's
 # `jvm_import_bzl` label — their bzl must export the same symbols,
-# accepting at least these attributes. That is the seam where rules_kotlin
-# or intellij plug in real compilation.
+# accepting at least these attributes. That is the seam where a consumer
+# plugs in real compilation.
 #
 # ctx syntax reminders used below: `ctx.file.jar` — the FILE of an
 # allow_single_file label attr (the single file, not the target);

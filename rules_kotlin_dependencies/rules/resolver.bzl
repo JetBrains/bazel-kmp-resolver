@@ -328,10 +328,8 @@ def resolver_binary(module_ctx, pin):
 #     resolver reads (--repository-credentials-file),
 #   * credential helpers — Bazel's --credential_helper convention
 #     ([scope=]path entries, a helper process asked for HTTP headers per
-#     URI; see the EngFlow credential-helper spec). Passed via TWO
-#     environment spellings: RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER (ours)
-#     and KMP_RESOLVER_CREDENTIAL_HELPER (intellij's, kept so existing
-#     bazelrcs keep working); ours wins when both are set.
+#     URI; see the EngFlow credential-helper spec), passed through
+#     RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER.
 # Both must be enabled in the bazelrc (`--repo_env=...`) — remember that
 # extensions see only explicitly passed environment variables.
 #
@@ -386,23 +384,17 @@ def resolve_fresh(module_ctx, install, binary, node):
 
     # Bazel credential helpers for the resolver, `[scope=]path` entries separated by `;` with
     # `%workspace%` standing for the workspace root, as Bazel's own `--credential_helper`. Read like
-    # NETRC above, without being an input of the resolution. `KMP_RESOLVER_CREDENTIAL_HELPER` is kept
-    # for bazelrc compatibility with the intellij-community setup; the new spelling wins when set.
-    for env_name in ["RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER", "KMP_RESOLVER_CREDENTIAL_HELPER"]:
-        helpers = module_ctx.os.environ.get(env_name, "")
-        if helpers:
-            for helper in [h for h in helpers.split(";") if h]:
-                args.extend(["--credential-helper", helper.replace("%workspace%", str(_workspace_root(module_ctx)))])
-            break
+    # NETRC above, without being an input of the resolution.
+    helpers = module_ctx.os.environ.get("RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER", "")
+    for helper in [h for h in helpers.split(";") if h]:
+        args.extend(["--credential-helper", helper.replace("%workspace%", str(_workspace_root(module_ctx)))])
 
     # Counterparts of Bazel's `--credential_helper_timeout` (10s) and
     # `--credential_helper_cache_duration` (30m), same duration syntax; the resolver applies the
-    # same defaults when they are unset. Both spellings exist, as above.
+    # same defaults when they are unset.
     for env_name, flag in [
         ("RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_TIMEOUT", "--credential-helper-timeout-ms"),
         ("RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_CACHE_DURATION", "--credential-helper-cache-duration-ms"),
-        ("KMP_RESOLVER_CREDENTIAL_HELPER_TIMEOUT", "--credential-helper-timeout-ms"),
-        ("KMP_RESOLVER_CREDENTIAL_HELPER_CACHE_DURATION", "--credential-helper-cache-duration-ms"),
     ]:
         duration = module_ctx.os.environ.get(env_name, "")
         if duration:

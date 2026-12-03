@@ -81,10 +81,21 @@ def exercise(workspace, repository, server, binary):
     (workspace / "BUILD.bazel").write_text(f'exports_files(["{local.name}"])\n')
     resolver_auth = credential_helper(workspace, "resolver")
     downloader_auth = credential_helper(workspace, "downloader")
+    legacy_auth = credential_helper(workspace, "legacy")
     registry = f"http://127.0.0.1:{server.server_port}"
     # A different helper for each client lets the server verify both stages.
     flags = [
         f"--repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=127.0.0.1={resolver_auth}",
+        "--repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_TIMEOUT=10s",
+        "--repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_CACHE_DURATION=30m",
+        f"--repo_env=KMP_RESOLVER_CREDENTIAL_HELPER=127.0.0.1={legacy_auth}",
+        "--repo_env=KMP_RESOLVER_CREDENTIAL_HELPER_TIMEOUT=not-a-duration",
+        "--repo_env=KMP_RESOLVER_CREDENTIAL_HELPER_CACHE_DURATION=not-a-duration",
+        f"--credential_helper=127.0.0.1={downloader_auth}",
+    ]
+    legacy_only_flags = [
+        "--repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=",
+        f"--repo_env=KMP_RESOLVER_CREDENTIAL_HELPER=127.0.0.1={legacy_auth}",
         f"--credential_helper=127.0.0.1={downloader_auth}",
     ]
 
@@ -141,6 +152,13 @@ def exercise(workspace, repository, server, binary):
 
     coordinates = ["example:library:1"]
     jar = publish(repository, "library", workspace.parent.name)
+    configure(coordinates, False)
+    server.requests.clear()
+    result = run("query", *legacy_only_flags, TARGET, check=False, capture=True)
+    assert result.returncode, "The legacy resolver credential helper unexpectedly authenticated"
+    assert server.requests, "The resolver did not try to access the private Maven repository"
+    assert all(token != "Bearer legacy" for token, _, _ in server.requests), server.requests
+
     resolver_url = f"http://127.0.0.1:{server.server_port}/resolver"
     resolver_hosts = ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
     remote_urls = {host: resolver_url for host in resolver_hosts}

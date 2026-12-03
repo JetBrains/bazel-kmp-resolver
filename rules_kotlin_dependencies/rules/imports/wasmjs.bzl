@@ -2,9 +2,8 @@
 
 Deliberately minimal: `wasmjs_import` exposes the `.klib`, the NPM packages declared by the
 `package.json` embedded in it, and the dependency tree as files and a `WasmJsInfo` provider. Real
-compilation and linking plug in a toolchain's import rules — e.g. rules_jvm's `wasmjs_import`, as
-the intellij-community setup does — through the `wasmjs_import_bzl` label of the `kmp.install(...)`
-tag.
+compilation and linking plug in a toolchain's import rules — e.g. rules_jvm provides
+`wasmjs_import` — through the `wasmjs_import_bzl` label of the `kmp.install(...)` tag.
 """
 
 # =============================================================================

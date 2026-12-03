@@ -127,8 +127,8 @@ common --credential_helper=repo.example.com=/absolute/path/to/credential-helper
 
 `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER` is a resolver-specific environment setting passed with
 `--repo_env`. It accepts Bazel-style `[scope=]path` entries separated by `;`; `%workspace%` in a helper
-path expands to the root module's directory. The legacy `KMP_RESOLVER_CREDENTIAL_HELPER` spelling is
-also accepted, and the `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_TIMEOUT` and
+path expands to the root module's directory. The optional
+`RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_TIMEOUT` and
 `RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER_CACHE_DURATION` settings accept Bazel duration values
 such as `10s` and `30m`.
 
@@ -169,8 +169,9 @@ input, so the task graph builds the resolver with the toolchain's own incrementa
 it is up to date — before the Bazel side runs against it.
 
 - `./kotlin do testBazel` runs the Starlark tests and a Python 3 integration test against a local
-  private Maven repository. The test exercises both credential helpers, a republished JAR, strict
-  offline lockfile reuse, and invalidation after replacing the local resolver.
+  private Maven repository. The test exercises the resolver and Bazel credential helpers, rejects
+  legacy resolver settings, and covers a republished JAR, strict offline lockfile reuse, and
+  invalidation after replacing the local resolver.
 - `./kotlin do buildBazel` — the module workspace and every example workspace built, each platform's
   resolution, downloads, and import-rule wiring exercised.
 

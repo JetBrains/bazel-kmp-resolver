@@ -514,9 +514,8 @@ kmp = module_extension(
 
       For private repositories, the resolver uses `NETRC` or its credential helper setting, for
       example `common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.
-      The setting accepts `[scope=]path` entries separated by `;` and also recognizes
-      `KMP_RESOLVER_CREDENTIAL_HELPER`. Its `..._TIMEOUT` and `..._CACHE_DURATION` counterparts use
-      Bazel's duration syntax. Configure Bazel's own `--credential_helper=[scope=]path` for the
-      artifact downloads performed after resolution.
+      The setting accepts `[scope=]path` entries separated by `;`. Its optional `_TIMEOUT` and
+      `_CACHE_DURATION` counterparts use Bazel's duration syntax. Configure Bazel's own
+      `--credential_helper=[scope=]path` for the artifact downloads performed after resolution.
     """,
 )
