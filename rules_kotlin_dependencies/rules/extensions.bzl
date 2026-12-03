@@ -280,7 +280,7 @@ def _kmp_extension_impl(module_ctx):
     host = None
     if installs_with_artifacts:
         if resolver_tag == None:
-            fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local_<host> binary label.")
+            fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local = {...} binary label dictionary.")
         host = host_key(module_ctx)
         local_labels = resolver_local_labels(resolver_tag)
         pin = resolver_pin(module_ctx, resolver_tag, host, local_labels.get(host))
@@ -488,20 +488,9 @@ kmp = module_extension(
                 [sha256]. Use .tar.xz for Linux, .tar.gz for macOS, and .zip for Windows.
                 For Windows ARM64, use the native ARM64 Node.js archive.""",
             ),
-            "local_linux_arm64": attr.label(
-                doc = "Development: label of a locally built resolver binary for this host.",
-            ),
-            "local_linux_x64": attr.label(
-                doc = "Development: label of a locally built resolver binary for this host.",
-            ),
-            "local_macos_arm64": attr.label(
-                doc = "Development: label of a locally built resolver binary for this host.",
-            ),
-            "local_macos_x64": attr.label(
-                doc = "Development: label of a locally built resolver binary for this host.",
-            ),
-            "local_windows_x64": attr.label(
-                doc = "Development: label of a locally built resolver binary for this host.",
+            "local": attr.string_keyed_label_dict(
+                allow_files = True,
+                doc = "Development: local resolver binary labels keyed by host, e.g. linux-x64 and macos-arm64.",
             ),
         }),
     },

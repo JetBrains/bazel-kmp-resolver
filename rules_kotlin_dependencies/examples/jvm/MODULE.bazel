@@ -54,11 +54,13 @@ kmp.resolver(
     # The examples run against the locally built resolver: `./kotlin do buildNativeImage` from the
     # repository root, then `examples/stage-local-resolver.sh`. Releases pin published binaries
     # instead: kmp.resolver(version = "0.5.0", sha256 = {...}).
-    local_linux_arm64 = "//:resolver-local",
-    local_linux_x64 = "//:resolver-local",
-    local_macos_arm64 = "//:resolver-local",
-    local_macos_x64 = "//:resolver-local",
-    local_windows_x64 = "//:resolver-local",
+    local = {
+        "linux-arm64": "//:resolver-local",
+        "linux-x64": "//:resolver-local",
+        "macos-arm64": "//:resolver-local",
+        "macos-x64": "//:resolver-local",
+        "windows-x64": "//:resolver-local",
+    },
 )
 
 # Make the generated JVM hub visible as `@kmp_deps_jvm` — the name

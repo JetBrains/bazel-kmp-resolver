@@ -32,6 +32,7 @@ load(
     "duration_to_millis",
     "host_key",
     "node_pin",
+    "resolver_local_labels",
     "resolver_pin",
     "resolver_release_pin",
 )
@@ -81,6 +82,29 @@ def _release_pin_test_impl(ctx):
         version = "0.5.0",
         sha256 = {"linux-x64": linux_sha256, "windows-x64": "c" * 64},
     )).identity)
+    return unittest.end(env)
+
+def _local_labels_test_impl(ctx):
+    env = unittest.begin(ctx)
+    windows_x64 = Label("//:windows-x64")
+    windows_arm64 = Label("//:windows-arm64")
+
+    asserts.equals(env, {
+        "linux_x64": Label("//:linux-x64"),
+        "windows_x64": windows_x64,
+        "windows_arm64": windows_x64,
+    }, resolver_local_labels(struct(local = {
+        "linux-x64": Label("//:linux-x64"),
+        "windows-x64": windows_x64,
+    })))
+    asserts.equals(env, {
+        "windows_x64": windows_x64,
+        "windows_arm64": windows_arm64,
+    }, resolver_local_labels(struct(local = {
+        "windows-x64": windows_x64,
+        "windows-arm64": windows_arm64,
+    })))
+
     return unittest.end(env)
 
 def _node_pin_test_impl(ctx):
@@ -161,6 +185,7 @@ def _npm_repository_name_test_impl(ctx):
 
 host_key_test = unittest.make(_host_key_test_impl)
 release_pin_test = unittest.make(_release_pin_test_impl)
+local_labels_test = unittest.make(_local_labels_test_impl)
 node_pin_test = unittest.make(_node_pin_test_impl)
 duration_to_millis_test = unittest.make(_duration_to_millis_test_impl)
 artifact_repository_name_test = unittest.make(_artifact_repository_name_test_impl)
@@ -171,6 +196,7 @@ def resolver_test_suite(name):
         name,
         host_key_test,
         release_pin_test,
+        local_labels_test,
         node_pin_test,
         duration_to_millis_test,
         artifact_repository_name_test,

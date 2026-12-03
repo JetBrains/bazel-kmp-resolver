@@ -30,10 +30,12 @@ kmp.install(
 )
 kmp.resolver(
     # The examples run against the locally built resolver (see examples/jvm/MODULE.bazel).
-    local_linux_arm64 = "//:resolver-local",
-    local_linux_x64 = "//:resolver-local",
-    local_macos_arm64 = "//:resolver-local",
-    local_macos_x64 = "//:resolver-local",
-    local_windows_x64 = "//:resolver-local",
+    local = {
+        "linux-arm64": "//:resolver-local",
+        "linux-x64": "//:resolver-local",
+        "macos-arm64": "//:resolver-local",
+        "macos-x64": "//:resolver-local",
+        "windows-x64": "//:resolver-local",
+    },
 )
 use_repo(kmp, "kmp_deps_wasmjs")

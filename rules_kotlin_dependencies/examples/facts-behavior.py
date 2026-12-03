@@ -86,14 +86,15 @@ def exercise(workspace, repository, server, binary):
         f"--credential_helper=127.0.0.1={downloader_auth}",
     ]
 
-    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None):
+    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None, local_overrides=None):
         if repositories is None:
             repositories = [registry]
-        attrs = ", ".join(
-            f'local_{host} = "//:{local.name}"'
-            for host in ("macos_arm64", "macos_x64", "linux_arm64", "linux_x64", "windows_x64")
-        )
-        resolver_tag = f'kmp.resolver({attrs})\n' if include_resolver else ""
+        if local_overrides is None:
+            local_overrides = {
+                host: f"//:{local.name}"
+                for host in ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
+            }
+        resolver_tag = f'kmp.resolver(local = {json.dumps(local_overrides)})\n' if include_resolver else ""
         (workspace / "MODULE.bazel").write_text(
             'module(name = "test_consumer")\n'
             'bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")\n'
@@ -119,6 +120,14 @@ def exercise(workspace, repository, server, binary):
     configure(["example:library:1"], False, repositories=[])
     result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)
     assert result.returncode and "resolves dependencies but declares no repository" in result.stderr, result.stderr
+
+    configure(
+        ["example:library:1"],
+        False,
+        local_overrides={"unsupported-host": f"//:{local.name}"},
+    )
+    result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)
+    assert result.returncode and "unsupported host" in result.stderr, result.stderr
 
     coordinates = ["example:library:1"]
     jar = publish(repository, "library", workspace.parent.name)

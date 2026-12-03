@@ -57,7 +57,7 @@ Either a released resolver, or — for development — a locally built binary:
 ```starlark
 kmp.resolver(version = "0.5.0", sha256 = {"linux-x64": "...", "linux-arm64": "...", ...})
 # or, for development:
-kmp.resolver(local_macos_arm64 = "//:resolver-local")
+kmp.resolver(local = {"macos-arm64": "//:resolver-local"})
 ```
 
 | attr | |
@@ -66,7 +66,7 @@ kmp.resolver(local_macos_arm64 = "//:resolver-local")
 | `sha256` | Asset checksums keyed `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, optionally `windows-arm64` (reuses the x64 asset). |
 | `node_version` | Optional Node.js version for `wasmjs`, default `22.22.2`. A custom version requires `node_sha256`. |
 | `node_sha256` | Checksums for the official Node.js distribution archives, keyed like `sha256`. Pin the hosts you build on; Linux uses `.tar.xz`, macOS `.tar.gz`, and Windows `.zip`. Windows ARM64 uses the native ARM64 archive. |
-| `local_linux_x64` ... `local_windows_x64` | Label of a locally built binary (`./kotlin do buildNativeImage` in the resolver checkout); Bazel watches the binary and computes its SHA-256 using pinned Coreutils. |
+| `local` | Locally built resolver binaries keyed by host (`linux-x64`, `macos-arm64`, etc.); Bazel watches the selected binary and computes its SHA-256 using pinned Coreutils. Windows ARM64 reuses `windows-x64` unless `windows-arm64` is specified. |
 
 Local labels win over the release for the host. See `examples/stage-local-resolver.sh` for the
 intended flow. The previous `rules_nodejs` root-module `node.toolchain(node_version = ...)` override

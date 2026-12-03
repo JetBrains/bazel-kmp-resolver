@@ -2,7 +2,7 @@
 `fleet/build/rules/kmp.bzl`.
 
 Pinned through the `resolver` tag: either a released `version` with its per-host `sha256` checksums,
-or a `local_<host>` label of a binary built by `./kotlin do buildNativeImage`. Release facts carry
+or a host-keyed `local` label dictionary of binaries built by `./kotlin do buildNativeImage`. Release facts carry
 the whole set of release pins. Local facts carry the checksum of the watched binary.
 """
 
@@ -35,7 +35,7 @@ the whole set of release pins. Local facts carry the checksum of the watched bin
 # WHAT THIS FILE DOES, top to bottom:
 #   * maps the host OS/arch to a small key both the resolver's releases and
 #     the Node.js distributions use (`linux_x64`, `macos_arm64`, ...),
-#   * locates the resolver binary for THIS host: a `local_<host>` label
+#   * locates the resolver binary for THIS host: a host-keyed `local` label
 #     (development: freshly built by ./kotlin do buildNativeImage, staged
 #     into the consuming workspace) or a downloaded release pinned by sha256,
 #   * locates hermetic Node.js/npm for wasmjs installs,
@@ -87,22 +87,13 @@ _SHA256_KEY_BY_HOST = {
     "windows_arm64": "windows-arm64",
 }
 
-# Local binary label attributes of the resolver tag, per host; `windows_arm64` reuses the x64 label.
+# Local binary labels are keyed by the dashed host keys also used by `sha256`.
 #
 # THE LOCAL MODE: for development and for this repository's own tests, the
 # tag points at a file inside the consuming workspace (an exports_files'd
 # copy of the ./kotlin do buildNativeImage output — see examples/). A fresh
 # local binary has a fresh sha256, which invalidates every cached
 # resolution via the fact key: tests always run against what was just built.
-_LOCAL_LABEL_ATTR_BY_HOST = {
-    "linux_arm64": "local_linux_arm64",
-    "linux_x64": "local_linux_x64",
-    "macos_arm64": "local_macos_arm64",
-    "macos_x64": "local_macos_x64",
-    "windows_x64": "local_windows_x64",
-    "windows_arm64": "local_windows_x64",
-}
-
 # The bundled npm CLI is run as `node npm-cli.js ...` on every host. The
 # complete archive pins come from https://nodejs.org/dist/v22.22.2/SHASUMS256.txt.
 _DEFAULT_NODE_VERSION = "22.22.2"
@@ -229,11 +220,22 @@ def resolver_release_pin(resolver_tag):
 
 def resolver_local_labels(resolver_tag):
     """Returns the local resolver labels declared for each host."""
-    return {
-        host: getattr(resolver_tag, attr_name)
-        for host, attr_name in _LOCAL_LABEL_ATTR_BY_HOST.items()
-        if getattr(resolver_tag, attr_name) != None
-    }
+    local_labels = {}
+    for key, label in resolver_tag.local.items():
+        host = key.replace("-", "_")
+        if host not in _SHA256_KEY_BY_HOST:
+            fail("kmp.resolver local got an unsupported host %r; supported hosts are %s." % (
+                key,
+                ", ".join(sorted(_SHA256_KEY_BY_HOST.values())),
+            ))
+        if host in local_labels:
+            fail("kmp.resolver local declares host %r more than once after normalizing host keys." % host)
+        local_labels[host] = label
+
+    if "windows_arm64" not in local_labels and "windows_x64" in local_labels:
+        local_labels["windows_arm64"] = local_labels["windows_x64"]
+
+    return local_labels
 
 def resolver_pin(module_ctx, resolver_tag, host, local_label):
     """Validates a resolver pin without acquiring a release binary."""
