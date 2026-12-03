@@ -16,6 +16,10 @@ import zipfile
 
 RULES = Path(__file__).resolve().parents[1]
 TARGET = "@testing_jvm//:example_library_1_import"
+RULES_ANDROID_DEPENDENCY = next(
+    line for line in (RULES / "MODULE.bazel").read_text().splitlines()
+    if line.startswith('bazel_dep(name = "rules_android",')
+)
 
 
 def publish(repository, name, content):
@@ -109,6 +113,7 @@ def exercise(workspace, repository, server, binary):
         install_name="testing",
         include_install=True,
         extension_dev_dependency=False,
+        include_android=False,
     ):
         if repositories is None:
             repositories = [registry]
@@ -130,21 +135,42 @@ def exercise(workspace, repository, server, binary):
             )
         extension_usage = ", dev_dependency = True" if extension_dev_dependency else ""
         repository_name = install_name or "kotlin"
+        android_dependency = f"{RULES_ANDROID_DEPENDENCY}\n" if include_android else ""
         (workspace / "MODULE.bazel").write_text(
             'module(name = "test_consumer")\n'
             'bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")\n'
+            f'{android_dependency}'
             f'local_path_override(module_name = "rules_kotlin_dependencies", path = {json.dumps(RULES.as_posix())})\n'
             f'kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp"{extension_usage})\n'
             f'{resolver_tag}'
             f'{install_tag}'
             f'use_repo(kmp, "{repository_name}_jvm")\n'
         )
+        if include_android:
+            (workspace / "BUILD.bazel").write_text(
+                'load("@rules_android//android:rules.bzl", "aar_import")\n'
+                'filegroup(name = "android_rules_loaded")\n'
+            )
+        else:
+            (workspace / "BUILD.bazel").write_text(f'exports_files(["{local.name}"])\n')
 
     def assert_built(jar):
         files = run("cquery", *flags, "--output=files", TARGET, capture=True).stdout.splitlines()
         [downloaded] = [file for file in files if file.endswith(".jar")]
         execroot = Path(run("info", "execution_root", capture=True).stdout.strip())
         assert (execroot / downloaded).read_bytes() == jar.read_bytes(), "Bazel served stale JAR contents"
+
+    def assert_rules_android_materialized(expected):
+        external = output_base / "external"
+        repositories = sorted(
+            repository.name
+            for repository in external.iterdir()
+            if repository.name.startswith("rules_android")
+        ) if external.is_dir() else []
+        if expected:
+            assert repositories, "Explicitly loading rules_android did not materialize its repository"
+        else:
+            assert not repositories, f"JVM-only build materialized rules_android repositories: {repositories}"
 
     configure([], False, include_resolver=False, install_name=None)
     server.requests.clear()
@@ -194,6 +220,7 @@ def exercise(workspace, repository, server, binary):
     try:
         run("build", *flags, TARGET)
         assert_built(jar)
+        assert_rules_android_materialized(False)
         jar_path = "/example/library/1/library-1.jar"
         assert ("Bearer resolver", "GET", jar_path) in server.requests, server.requests
         assert ("Bearer downloader", "GET", jar_path) in server.requests, server.requests
@@ -229,6 +256,18 @@ def exercise(workspace, repository, server, binary):
         result = run("query", *flags, TARGET, check=False, capture=True)
         assert result.returncode and "resolver" in result.stderr.lower(), result.stderr
         assert "resolve_fresh" in result.stderr, result.stderr
+
+        # The repository check above must detect an actual Android rule load.
+        configure(
+            [],
+            False,
+            include_resolver=False,
+            install_name=None,
+            include_install=False,
+            include_android=True,
+        )
+        run("query", *flags, "//:android_rules_loaded")
+        assert_rules_android_materialized(True)
     finally:
         run("shutdown", check=False)
 

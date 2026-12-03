@@ -153,6 +153,9 @@ provide Android/Java dependency metadata, source jars, and Android resource proc
 dependency-only variants. Android consumers must configure the SDK and register Android toolchains
 in their root module; for example, use the `rules_android` Bzlmod extensions as in
 `examples/android/MODULE.bazel`. JVM-only consumers do not need to configure an Android SDK.
+Although `rules_android` remains in the transitive Bzlmod graph, a JVM-only install/build does not
+materialize or load its repository; module metadata and version selection still participate in graph
+resolution.
 
 Custom import rules remain available through the `*_import_bzl` attributes. Re-export rules under the
 expected symbol names and preserve the generated-rule attributes:
