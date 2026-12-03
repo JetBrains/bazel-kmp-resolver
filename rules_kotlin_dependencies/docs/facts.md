@@ -10,7 +10,7 @@ Each fresh resolution is stored in `MODULE.bazel.lock` (top-level `facts` sectio
 carrying everything that determines the stored value — the fact key, built in `rules/facts.bzl`:
 
 - the facts schema and manifest schema versions,
-- the install's name, artifacts, platforms, repositories, substitutions, npm overrides, npm registry,
+- the install's name, dependencies, platforms, repositories, substitutions, npm overrides, npm registry,
 - the release version and all declared resolver checksums, or the host and label of the local binary,
 - the pinned Node.js version and archive checksums, including bundled npm, for `wasmjs`.
 

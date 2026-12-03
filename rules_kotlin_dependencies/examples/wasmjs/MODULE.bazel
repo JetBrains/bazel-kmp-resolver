@@ -24,7 +24,7 @@ kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 # with klibs and (for klibs embedding a package.json) npm package labels.
 kmp.install(
     name = "kmp_deps",
-    artifacts = ["org.jetbrains.kotlinx:kotlinx-datetime:0.8.0"],
+    dependencies = ["org.jetbrains.kotlinx:kotlinx-datetime:0.8.0"],
     platforms = ["wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )

@@ -38,11 +38,11 @@ kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
 # One install: coroutines, for the JVM, from Maven Central. The name
 # `kmp_deps` (the default) prefixes the generated repositories; the
-# artifacts/platforms/repositories attributes are the resolver's inputs
+# dependencies/platforms/repositories attributes are the resolver's inputs
 # and the fact key's material (see rules/facts.bzl).
 kmp.install(
     name = "kmp_deps",
-    artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
+    dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm"],
     repositories = ["https://repo1.maven.org/maven2"],
 )

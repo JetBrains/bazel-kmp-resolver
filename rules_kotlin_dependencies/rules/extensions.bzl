@@ -4,7 +4,7 @@
     kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
     kmp.install(
         name = "kmp_deps",
-        artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
+        dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
         platforms = ["jvm", "wasmjs"],
         repositories = ["https://repo1.maven.org/maven2"],
     )
@@ -150,17 +150,17 @@ def _read_tags(module_ctx):
 #     (manifest.bzl's PLATFORMS, kept in step with the resolver's
 #     CliNameTest); duplicates rejected; empty rejected (an install
 #     without platforms can generate nothing at all).
-#   * artifacts — each coordinate must parse as group:artifact:version,
+#   * dependencies — each coordinate must parse as group:artifact:version,
 #     with the optional `bom:` prefix stripped first (BOM imports, the
 #     Gradle lens being platform/enforcedPlatform, carry the same shape).
-#   * repositories — required WHENEVER artifacts are declared: the
+#   * repositories — required WHENEVER dependencies are declared: the
 #     resolver needs at least one Maven repository to look into. (The
-#     empty-artifact install needs none and is legal.)
+#     install with no dependencies needs none and is legal.)
 #   * substitutions — keys must be strict module ids (a versioned key
 #     would be silently ignored by the resolver); values must parse; a
 #     library substituted by ANOTHER VERSION OF ITSELF is rejected —
 #     version conflicts are the resolver's own conflict resolution, the
-#     escape hatch for that is declaring the version in `artifacts`.
+#     escape hatch for that is declaring the version in `dependencies`.
 #     Gradle lens: dependencySubstitution, minus the self-replacement
 #     footgun.
 #
@@ -192,18 +192,18 @@ def _validated_install(module_ctx, tag, index):
             fail("%s lists platform '%s' twice." % (what, platform))
         seen_platforms[platform] = True
 
-    for coordinate in tag.artifacts:
+    for coordinate in tag.dependencies:
         _validate_coordinate(what, coordinate)
 
-    if tag.artifacts and not tag.repositories:
-        fail("%s resolves artifacts but declares no repository; the resolver needs at least one Maven repository URL." % what)
+    if tag.dependencies and not tag.repositories:
+        fail("%s resolves dependencies but declares no repository; the resolver needs at least one Maven repository URL." % what)
 
     for source_module_id in sorted(tag.substitutions.keys()):
         validate_maven_module_id(source_module_id)
         target_coordinate = tag.substitutions[source_module_id]
         maven_coordinate_parts(target_coordinate)
         if maven_module_id(target_coordinate) == source_module_id:
-            fail("%s substitutes %s by another version of itself (%s): versions are picked by the resolver's conflict resolution, declare the wanted version in artifacts instead." % (
+            fail("%s substitutes %s by another version of itself (%s): versions are picked by the resolver's conflict resolution, declare the wanted version in dependencies instead." % (
                 what,
                 source_module_id,
                 target_coordinate,
@@ -211,7 +211,7 @@ def _validated_install(module_ctx, tag, index):
 
     return struct(
         name = name,
-        artifacts = tag.artifacts,
+        artifacts = tag.dependencies,
         platforms = platforms,
         repositories = tag.repositories,
         substitutions = tag.substitutions,
@@ -412,7 +412,7 @@ kmp = module_extension(
                 `<name>_<platform>` (e.g. `kmp_deps_jvm`) and the artifact repositories behind them. Several
                 `kmp.install(...)` tags, each with its own name, resolve dependency sets independently.""",
             ),
-            "artifacts": attr.string_list(
+            "dependencies": attr.string_list(
                 mandatory = True,
                 doc = """Maven coordinates to resolve, `group:artifact:version`, optionally prefixed `bom:` to
                 import a bill of materials. An empty list generates empty repositories: no resolution is

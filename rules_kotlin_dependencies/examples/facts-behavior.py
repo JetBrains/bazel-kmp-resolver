@@ -86,19 +86,22 @@ def exercise(workspace, repository, server, binary):
         f"--credential_helper=127.0.0.1={downloader_auth}",
     ]
 
-    def configure(artifacts, fetch_sources):
+    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None):
+        if repositories is None:
+            repositories = [registry]
         attrs = ", ".join(
             f'local_{host} = "//:{local.name}"'
             for host in ("macos_arm64", "macos_x64", "linux_arm64", "linux_x64", "windows_x64")
         )
+        resolver_tag = f'kmp.resolver({attrs})\n' if include_resolver else ""
         (workspace / "MODULE.bazel").write_text(
             'module(name = "test_consumer")\n'
             'bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")\n'
             f'local_path_override(module_name = "rules_kotlin_dependencies", path = {json.dumps(RULES.as_posix())})\n'
             'kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")\n'
-            f'kmp.resolver({attrs})\n'
-            f'kmp.install(name = "testing", artifacts = {json.dumps(artifacts)}, platforms = ["jvm"], '
-            f'repositories = ["{registry}"], fetch_sources = {fetch_sources})\n'
+            f'{resolver_tag}'
+            f'kmp.install(name = "testing", dependencies = {json.dumps(dependencies)}, platforms = ["jvm"], '
+            f'repositories = {json.dumps(repositories)}, fetch_sources = {fetch_sources})\n'
             'use_repo(kmp, "testing_jvm")\n'
         )
 
@@ -107,6 +110,15 @@ def exercise(workspace, repository, server, binary):
         [downloaded] = [file for file in files if file.endswith(".jar")]
         execroot = Path(run("info", "execution_root", capture=True).stdout.strip())
         assert (execroot / downloaded).read_bytes() == jar.read_bytes(), "Bazel served stale JAR contents"
+
+    configure([], False, include_resolver=False)
+    server.requests.clear()
+    run("query", *flags, "@testing_jvm//:all")
+    assert not server.requests, f"Empty dependencies contacted Maven: {server.requests}"
+
+    configure(["example:library:1"], False, repositories=[])
+    result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)
+    assert result.returncode and "resolves dependencies but declares no repository" in result.stderr, result.stderr
 
     coordinates = ["example:library:1"]
     jar = publish(repository, "library", workspace.parent.name)

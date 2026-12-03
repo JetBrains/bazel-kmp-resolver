@@ -12,7 +12,7 @@ dependencies, consolidating intellij-community's `fleet/build/rules/kmp.bzl`:
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
     name = "kmp_deps",
-    artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
+    dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )

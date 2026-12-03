@@ -14,7 +14,7 @@ bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
     name = "kmp_deps",
-    artifacts = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
+    dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
@@ -38,7 +38,7 @@ deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 | attr | type | default | |
 |---|---|---|---|
 | `name` | string | `"kmp_deps"` | Prefixes generated repositories: `<name>_<platform>` hubs (e.g. `kmp_deps_jvm`) and artifact repositories. Artifact repository names separate the install prefix with a dot, so names such as `a_b` with group `c` and `a` with group `b_c` stay distinct. |
-| `artifacts` | string list | required | `group:artifact:version` coordinates, optional `bom:` prefix. An empty list generates empty repositories, without resolving. |
+| `dependencies` | string list | required | `group:artifact:version` coordinates, optional `bom:` prefix. An empty list generates empty repositories, without resolving. |
 | `platforms` | string list | required | `jvm`, `android`, `wasmjs`, or a konan target (`ios_arm64`, `macos_arm64`, ...). One hub repository per platform, same target names in each. |
 | `repositories` | string list | required | Maven repository URLs, in lookup order. |
 | `substitutions` | dict | `{}` | `group:artifact` → `group:artifact:version`: the substitute is resolved in place of the substituted library, with its own artifacts and dependencies. A library cannot be substituted by another version of itself. |

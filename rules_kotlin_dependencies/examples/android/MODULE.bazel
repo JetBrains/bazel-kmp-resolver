@@ -27,7 +27,7 @@ kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
 kmp.install(
     name = "kmp_deps",
-    artifacts = [
+    dependencies = [
         # An `.aar` publisher; the Android repository imports it with `aar_import`.
         "androidx.annotation:annotation-experimental:1.4.1",
         # Publishes no `.aar`, only a jar: the Android repository falls back to the JVM import pair.

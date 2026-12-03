@@ -27,7 +27,7 @@ kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 # alongside coroutines resolving to a plain klib per konan target.
 kmp.install(
     name = "kmp_deps",
-    artifacts = [
+    dependencies = [
         "co.touchlab:sqliter-driver:1.4.0",
         "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2",
     ],
