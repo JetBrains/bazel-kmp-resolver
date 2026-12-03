@@ -55,18 +55,25 @@ deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 Either a released resolver, or — for development — a locally built binary:
 
 ```starlark
-kmp.resolver(version = "0.5.0", sha256 = {"linux-x64": "...", "linux-arm64": "...", ...})
+kmp.resolver(version = "0.5.0", sha256 = {"linux-x64": "...", "linux-arm64": "...", ...})  # sha256 is optional
+# Without sha256, the downloaded release asset is not integrity-verified.
+kmp.resolver(version = "0.5.0")
 # or, for development:
 kmp.resolver(local = {"macos-arm64": "//:resolver-local"})
 ```
 
+Host keys refer to the machine running Bazel's module extension, not the target platforms listed in
+`kmp.install(platforms = ...)`. The canonical keys are `linux-x64`, `linux-arm64`, `macos-x64`,
+`macos-arm64`, `windows-x64`, and `windows-arm64`; Bazel's reported `amd64`/`x86_64` and
+`x64` spellings normalize to `x64`, while `aarch64` and `arm64` normalize to `arm64`.
+
 | attr | |
 |---|---|
 | `version` | Released bazel-kmp-resolver version; assets are `bazel-kmp-resolver-<os>-<arch>` binaries. |
-| `sha256` | Asset checksums keyed `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, optionally `windows-arm64` (reuses the x64 asset). |
+| `sha256` | Optional resolver asset checksums keyed by execution host. Windows ARM64 and x64 share an asset: if both checksums are given they must match; when `windows-arm64` is absent, `windows-x64` supplies its checksum. A missing checksum for the selected host disables integrity verification. |
 | `node_version` | Optional Node.js version for `wasmjs`, default `22.22.2`. A custom version requires `node_sha256`. |
-| `node_sha256` | Checksums for the official Node.js distribution archives, keyed like `sha256`. Pin the hosts you build on; Linux uses `.tar.xz`, macOS `.tar.gz`, and Windows `.zip`. Windows ARM64 uses the native ARM64 archive. |
-| `local` | Locally built resolver binaries keyed by host (`linux-x64`, `macos-arm64`, etc.); Bazel watches the selected binary and computes its SHA-256 using pinned Coreutils. Windows ARM64 reuses `windows-x64` unless `windows-arm64` is specified. |
+| `node_sha256` | Checksums for official Node.js archives, keyed by execution host. Pin every host that performs a `wasmjs` resolution with the custom version. Linux uses `.tar.xz`, macOS `.tar.gz`, and Windows `.zip`; Windows ARM64 requires the native ARM64 archive checksum. |
+| `local` | Local resolver binaries keyed by execution host. Bazel watches the selected binary and computes its SHA-256 using pinned Coreutils. Windows ARM64 uses the `windows-x64` binary unless `windows-arm64` is specified. |
 
 Local labels win over the release for the host. See `examples/stage-local-resolver.sh` for the
 intended flow. The previous `rules_nodejs` root-module `node.toolchain(node_version = ...)` override

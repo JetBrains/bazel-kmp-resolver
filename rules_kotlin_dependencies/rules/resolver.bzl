@@ -1,9 +1,9 @@
 """Acquisition and invocation of the `bazel-kmp-resolver` binary, ported from intellij-community's
 `fleet/build/rules/kmp.bzl`.
 
-Pinned through the `resolver` tag: either a released `version` with its per-host `sha256` checksums,
+Pinned through the `resolver` tag: either a released `version` with optional per-host `sha256` checksums,
 or a host-keyed `local` label dictionary of binaries built by `./kotlin do buildNativeImage`. Release facts carry
-the whole set of release pins. Local facts carry the checksum of the watched binary.
+the version and declared release checksums. Local facts carry the checksum of the watched binary.
 """
 
 # =============================================================================
@@ -250,16 +250,11 @@ def resolver_pin(module_ctx, resolver_tag, host, local_label):
         )
 
     if not resolver_tag.version:
-        fail("The kmp.resolver tag pins neither a release (version) nor a local binary for host %s; configure kmp.resolver(version = ..., sha256 = {...}) or the local_%s label." % (
-            host,
-            host,
-        ))
+        fail("The kmp.resolver tag pins neither a release (version) nor a local binary for host %s; configure kmp.resolver(version = ...) with an optional sha256 = {...}, or a local = {...} label dictionary." % host)
 
     release = resolver_release_pin(resolver_tag)
     sha256_key = _SHA256_KEY_BY_HOST[host]
-    sha256 = release.checksums.get(sha256_key)
-    if not sha256:
-        fail("The kmp.resolver tag lacks the '%s' sha256 of the resolver %s binary; pin the checksums of the release assets." % (sha256_key, resolver_tag.version))
+    sha256 = release.checksums.get(sha256_key, "")
     return struct(
         identity = release.identity,
         local_path = None,

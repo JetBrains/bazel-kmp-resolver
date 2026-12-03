@@ -280,13 +280,13 @@ def _kmp_extension_impl(module_ctx):
     host = None
     if installs_with_artifacts:
         if resolver_tag == None:
-            fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local = {...} binary label dictionary.")
+            fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local = {...} binary label dictionary. sha256 is optional.")
         host = host_key(module_ctx)
         local_labels = resolver_local_labels(resolver_tag)
         pin = resolver_pin(module_ctx, resolver_tag, host, local_labels.get(host))
         if pin.local_path == None:
             release_identity = pin.identity
-        elif resolver_tag.version and resolver_tag.sha256:
+        elif resolver_tag.version:
             release_identity = resolver_release_pin(resolver_tag).identity
         if any(["wasmjs" in install.platforms for install in installs_with_artifacts]):
             node_distribution = node_pin(resolver_tag, host)
@@ -474,23 +474,32 @@ kmp = module_extension(
                 are `bazel-kmp-resolver-<os>-<arch>` binaries.""",
             ),
             "sha256": attr.string_dict(
-                doc = """sha256 checksums of the resolver release assets, keyed by `linux-x64`,
-                `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, and optionally `windows-arm64`
-                (which reuses the x64 asset). Required with [version]. Specify the same set of checksums
-                on every host to share resolution facts.""",
+                doc = """Optional SHA-256 checksums of resolver release assets, keyed by the execution host:
+                `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, or `windows-arm64`.
+                Host keys describe the machine running Bazel, not the `kmp.install` target platforms.
+                Windows ARM64 and x64 share one resolver asset: if both keys are present their checksums
+                must match, and `windows-x64` is used for ARM64 when `windows-arm64` is absent. Downloads
+                without a matching checksum are not integrity-verified. Specify the same version and
+                checksum map on every host to share resolution facts.""",
             ),
             "node_version": attr.string(
                 doc = """Node.js release used with its bundled npm for wasmjs resolutions. Defaults to the
                 version pinned by this extension. Overrides are declared on this tag.""",
             ),
             "node_sha256": attr.string_dict(
-                doc = """Official Node.js distribution archive checksums for an override, keyed like
-                [sha256]. Use .tar.xz for Linux, .tar.gz for macOS, and .zip for Windows.
-                For Windows ARM64, use the native ARM64 Node.js archive.""",
+                doc = """Official Node.js distribution archive checksums for an override, keyed by the execution
+                host: `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, or
+                `windows-arm64`. Host keys describe the machine running Bazel, not the `kmp.install` target
+                platforms. Pin every host that performs a `wasmjs` resolution with this Node.js version.
+                Use `.tar.xz` for Linux, `.tar.gz` for macOS, and `.zip` for Windows; Windows ARM64 needs
+                its native ARM64 archive checksum.""",
             ),
             "local": attr.string_keyed_label_dict(
                 allow_files = True,
-                doc = "Development: local resolver binary labels keyed by host, e.g. linux-x64 and macos-arm64.",
+                doc = """Development: local resolver binary labels keyed by the execution host:
+                `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, or `windows-arm64`.
+                Host keys describe the machine running Bazel, not the `kmp.install` target platforms.
+                Windows ARM64 uses `windows-x64` when `windows-arm64` is absent.""",
             ),
         }),
     },

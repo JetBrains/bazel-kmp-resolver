@@ -35,5 +35,6 @@ fact hit uses the manifest directly, with no resolver or Node.js/npm download or
 ## Hosts
 
 Bazel tracks extension evaluations separately for each OS and architecture. A released resolver
-uses one fact key across hosts that declare the same version and checksum map. List the checksums
-for every host that uses the release. Local resolver facts are identified by the binary contents.
+uses one fact key across hosts that declare the same version and checksum map. Checksums are optional
+and only checksums declared in `sha256` affect the key; a release downloaded without a matching
+checksum is not integrity-verified. Local resolver facts are identified by the binary contents.

@@ -32,6 +32,7 @@ load(
     "duration_to_millis",
     "host_key",
     "node_pin",
+    "resolver_binary",
     "resolver_local_labels",
     "resolver_pin",
     "resolver_release_pin",
@@ -54,6 +55,23 @@ def _host_key_test_impl(ctx):
 
     return unittest.end(env)
 
+def _download_arguments(pin):
+    arguments = {}
+
+    def download(url, output, sha256, executable):
+        arguments.update({
+            "url": url,
+            "output": output,
+            "sha256": sha256,
+            "executable": executable,
+        })
+
+    def path(value):
+        return value
+
+    resolver_binary(struct(download = download, path = path), pin)
+    return arguments
+
 def _release_pin_test_impl(ctx):
     env = unittest.begin(ctx)
     linux_sha256 = "a" * 64
@@ -70,6 +88,19 @@ def _release_pin_test_impl(ctx):
     asserts.equals(env, linux_sha256, linux.sha256)
     asserts.equals(env, windows_sha256, windows.sha256)
     asserts.equals(env, "bazel-kmp-resolver-windows-x64.exe", windows.asset)
+    unpinned_host = resolver_pin(None, resolver_tag, "macos_arm64", None)
+    asserts.equals(env, linux.identity, unpinned_host.identity)
+    asserts.equals(env, "", unpinned_host.sha256)
+    unpinned = resolver_pin(None, struct(version = "0.5.0", sha256 = {}), "linux_x64", None)
+    asserts.equals(env, "", unpinned.sha256)
+    asserts.equals(env, ["release", "0.5.0", []], unpinned.identity)
+    asserts.equals(env, {
+        "url": "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/0.5.0/bazel-kmp-resolver-linux-x64",
+        "output": "0.5.0--bazel-kmp-resolver-linux-x64",
+        "sha256": "",
+        "executable": True,
+    }, _download_arguments(unpinned))
+    asserts.equals(env, linux_sha256, _download_arguments(linux)["sha256"])
     asserts.equals(env, linux.identity, resolver_release_pin(struct(
         version = "0.5.0",
         sha256 = {
