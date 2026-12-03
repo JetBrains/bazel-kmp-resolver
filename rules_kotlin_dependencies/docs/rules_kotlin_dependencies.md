@@ -13,14 +13,13 @@ bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
 
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
-    name = "kmp_deps",
     dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
 # Optional. By default, the extension uses the 0.5.0 release URLs.
 kmp.resolver(url = {"linux-x64": "https://example.com/bazel-kmp-resolver-linux-x64"})
-use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
+use_repo(kmp, "kotlin_jvm", "kotlin_wasmjs")
 ```
 
 The default URLs point to the `0.5.0` release assets and require that release to be published. Consumers
@@ -29,7 +28,7 @@ can omit `kmp.resolver(...)` for the defaults or override any subset of host URL
 Then depend on a library by its versionless, sanitized Maven module name from any platform repo:
 
 ```python
-deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
+deps = ["@kotlin_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 ```
 
 ## Tags
@@ -38,7 +37,7 @@ deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 
 | attr | type | default | |
 |---|---|---|---|
-| `name` | string | `"kmp_deps"` | Prefixes generated repositories: `<name>_<platform>` hubs (e.g. `kmp_deps_jvm`) and artifact repositories. Artifact repository names separate the install prefix with a dot, so names such as `a_b` with group `c` and `a` with group `b_c` stay distinct. |
+| `name` | string | `"kotlin"` | Prefixes generated repositories: `<name>_<platform>` hubs (e.g. `kotlin_jvm`) and artifact repositories. Artifact repository names separate the install prefix with a dot, so names such as `a_b` with group `c` and `a` with group `b_c` stay distinct. |
 | `dependencies` | string list | required | `group:artifact:version` coordinates, optional `bom:` prefix. An empty list generates empty repositories, without resolving. |
 | `platforms` | string list | required | `jvm`, `android`, `wasmjs`, or a konan target (`ios_arm64`, `macos_arm64`, ...). One hub repository per platform, same target names in each. |
 | `repositories` | string list | required | Maven repository URLs, in lookup order. |

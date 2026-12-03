@@ -20,7 +20,7 @@ actual downloads.
 #     checksum. Platform-independent: one Maven artifact serves every hub.
 #
 #   hub layer (rules/materialize.bzl)
-#     One repository per install × platform (`kmp_deps_jvm`), whose generated
+#     One repository per install × platform (`kotlin_jvm`), whose generated
 #     BUILD file instantiates import rules pointing INTO the artifact layer.
 #
 # Gradle lens: the artifact layer is like Gradle's shared, content-addressed

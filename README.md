@@ -11,12 +11,11 @@ dependencies, consolidating intellij-community's `fleet/build/rules/kmp.bzl`:
 ```starlark
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 kmp.install(
-    name = "kmp_deps",
     dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
-use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
+use_repo(kmp, "kotlin_jvm", "kotlin_wasmjs")
 ```
 
 The resolver tag is optional: its default host URLs point to the `0.5.0` release assets. Override selected

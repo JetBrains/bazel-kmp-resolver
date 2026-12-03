@@ -99,7 +99,17 @@ def exercise(workspace, repository, server, binary):
         f"--credential_helper=127.0.0.1={downloader_auth}",
     ]
 
-    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None, resolver_urls=None, resolver_sha256=None):
+    def configure(
+        dependencies,
+        fetch_sources,
+        include_resolver=True,
+        repositories=None,
+        resolver_urls=None,
+        resolver_sha256=None,
+        install_name="testing",
+        include_install=True,
+        extension_dev_dependency=False,
+    ):
         if repositories is None:
             repositories = [registry]
         hosts = ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
@@ -108,15 +118,26 @@ def exercise(workspace, repository, server, binary):
         if resolver_sha256 is None:
             resolver_sha256 = {}
         resolver_tag = f'kmp.resolver(url = {json.dumps(resolver_urls)}, sha256 = {json.dumps(resolver_sha256)})\n' if include_resolver else ""
+        install_name_attribute = ""
+        if install_name is not None:
+            install_name_attribute = f'name = {json.dumps(install_name)}, '
+        install_tag = ""
+        if include_install:
+            install_tag = (
+                f'kmp.install({install_name_attribute}dependencies = {json.dumps(dependencies)}, '
+                f'platforms = ["jvm"], repositories = {json.dumps(repositories)}, '
+                f'fetch_sources = {fetch_sources})\n'
+            )
+        extension_usage = ", dev_dependency = True" if extension_dev_dependency else ""
+        repository_name = install_name or "kotlin"
         (workspace / "MODULE.bazel").write_text(
             'module(name = "test_consumer")\n'
             'bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")\n'
             f'local_path_override(module_name = "rules_kotlin_dependencies", path = {json.dumps(RULES.as_posix())})\n'
-            'kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")\n'
+            f'kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp"{extension_usage})\n'
             f'{resolver_tag}'
-            f'kmp.install(name = "testing", dependencies = {json.dumps(dependencies)}, platforms = ["jvm"], '
-            f'repositories = {json.dumps(repositories)}, fetch_sources = {fetch_sources})\n'
-            'use_repo(kmp, "testing_jvm")\n'
+            f'{install_tag}'
+            f'use_repo(kmp, "{repository_name}_jvm")\n'
         )
 
     def assert_built(jar):
@@ -125,10 +146,15 @@ def exercise(workspace, repository, server, binary):
         execroot = Path(run("info", "execution_root", capture=True).stdout.strip())
         assert (execroot / downloaded).read_bytes() == jar.read_bytes(), "Bazel served stale JAR contents"
 
-    configure([], False, include_resolver=False)
+    configure([], False, include_resolver=False, install_name=None)
     server.requests.clear()
-    run("query", *flags, "@testing_jvm//:all")
+    run("query", *flags, "@kotlin_jvm//:all")
     assert not server.requests, f"Empty dependencies contacted Maven: {server.requests}"
+
+    configure([], False, include_resolver=False, install_name=None, include_install=False, extension_dev_dependency=True)
+    server.requests.clear()
+    run("query", *flags, "@kotlin_jvm//:all")
+    assert not server.requests, f"Synthetic install contacted Maven: {server.requests}"
 
     configure(["example:library:1"], False, repositories=[])
     result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)

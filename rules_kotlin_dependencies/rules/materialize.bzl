@@ -75,12 +75,12 @@ load(":repositories.bzl", "artifact_label", "npm_label")
 
 # -----------------------------------------------------------------------------
 # deps_repository_name(install_name, platform) — the hub repository name,
-# e.g. `kmp_deps_jvm`. This is the name consumers pass to `use_repo(kmp,
-# ...)` and then reference as `@kmp_deps_jvm//:target`. One repository per
+# e.g. `kotlin_jvm`. This is the name consumers pass to `use_repo(kmp,
+# ...)` and then reference as `@kotlin_jvm//:target`. One repository per
 # install per platform, same target names in each.
 # -----------------------------------------------------------------------------
 def deps_repository_name(install_name, platform):
-    """The hub repository of an install's platform, e.g. `kmp_deps_jvm`."""
+    """The hub repository of an install's platform, e.g. `kotlin_jvm`."""
     return "%s_%s" % (install_name, platform)
 
 # -----------------------------------------------------------------------------
@@ -95,7 +95,7 @@ def deps_repository_name(install_name, platform):
 # repository existing; the repository_rule is a dumb writer.
 #
 # When this runs: lazily — only when a build first needs a target in
-# `@kmp_deps_jvm`; then cached until build_file_content changes (or the
+# `@kotlin_jvm`; then cached until build_file_content changes (or the
 # extension is re-evaluated).
 # -----------------------------------------------------------------------------
 def _kmp_deps_repository_impl(repository_ctx):
@@ -413,7 +413,7 @@ def _dependency_labels(library_id, variant, field, target_names, target_names_by
 #      rather than referenced as objects.
 #   2. package(default_visibility = ...) — Bazel targets are private to
 #      their package by default; without public visibility, a consumer's
-#      `deps = ["@kmp_deps_jvm//:..."]` would be rejected during analysis.
+#      `deps = ["@kotlin_jvm//:..."]` would be rejected during analysis.
 #   3. one rule instantiation per target (each preceded by a `# <coordinate>`
 #      comment — the human-readable Maven coordinate of the generated
 #      gobbledygook name below it),
@@ -690,7 +690,7 @@ def _render_wasmjs_group_target(target):
 # alias(name, actual) is Bazel's built-in indirection rule: a target that
 # simply forwards to another target in the same package. This is the whole
 # user-facing naming story — `deps =
-# ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]` needs
+# ["@kotlin_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]` needs
 # no version and no umbrella knowledge.
 # -----------------------------------------------------------------------------
 def _render_aliases_block(aliases):

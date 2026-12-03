@@ -60,7 +60,7 @@ load("@rules_java//java:defs.bzl", _java_library = "java_library")
 # provider with no knowledge that this came from Maven. The sources jar,
 # when fetched, rides along inside the same JavaInfo (IDEs pick it up for
 # browsing sources). DefaultInfo carries the raw files: `bazel build
-# @kmp_deps_jvm//:...` then materializes the jar(s) even without any JVM
+# @kotlin_jvm//:...` then materializes the jar(s) even without any JVM
 # consumer.
 # -----------------------------------------------------------------------------
 def _jvm_import_impl(ctx):

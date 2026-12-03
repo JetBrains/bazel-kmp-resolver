@@ -3,14 +3,13 @@
 
     kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
     kmp.install(
-        name = "kmp_deps",
         dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
         platforms = ["jvm", "wasmjs"],
         repositories = ["https://repo1.maven.org/maven2"],
     )
     # Optional: override the default resolver release URL for selected hosts.
     kmp.resolver(url = {"macos-arm64": "https://example.com/bazel-kmp-resolver"})
-    use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
+    use_repo(kmp, "kotlin_jvm", "kotlin_wasmjs")
 
 Resolution facts are keyed by the install inputs, host-specific resolver URL and checksum, and Node.js/npm pin for wasmjs.
 The hub repositories use the import rules selected through the install tag's `*_import_bzl` labels.
@@ -32,7 +31,7 @@ The hub repositories use the import rules selected through the install tag's `*_
 #      rules of rules/imports/ run here).
 #   4. EXECUTION — run actions, build outputs.
 # The extension runs in phase 1, which is why BUILD files may reference its
-# output as `@kmp_deps_jvm//...` labels. And it runs LAZILY: only when a
+# output as `@kotlin_jvm//...` labels. And it runs LAZILY: only when a
 # build actually needs one of its repositories — a `use_repo`'d repository
 # referenced by something being built. A `use_repo` for a repo that is
 # never referenced costs nothing.
@@ -75,7 +74,7 @@ load(":naming.bzl", "maven_coordinate_parts", "maven_module_id", "validate_maven
 load(":repositories.bzl", "register_artifact_repositories")
 load(":resolver.bzl", "host_key", "node_pin", "node_tooling", "resolve_fresh", "resolver_binary", "resolver_identity", "resolver_pin", "resolver_url_map")
 
-_DEFAULT_INSTALL_NAME = "kmp_deps"
+_DEFAULT_INSTALL_NAME = "kotlin"
 _INSTALL_NAME_INITIAL_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 _INSTALL_NAME_ALLOWED_CHARS = _INSTALL_NAME_INITIAL_CHARS + "._-"
 
@@ -248,7 +247,7 @@ def _kmp_extension_impl(module_ctx):
     # repository so that no `use_repo` dangles.
     #
     # 2. WHY an empty install instead of nothing: evaluation is lazy but
-    # `use_repo(kmp, "kmp_deps_jvm")` still declares the NAME, and a build
+    # `use_repo(kmp, "kotlin_jvm")` still declares the NAME, and a build
     # referencing it must find a repository. The synthetic install resolves
     # nothing (empty artifacts → the canned empty manifest) yet generates
     # all 22 hub repositories — consistent with any install, just empty.
@@ -410,8 +409,8 @@ kmp = module_extension(
     tag_classes = {
         "install": tag_class(attrs = {
             "name": attr.string(
-                doc = """Name of the install, prefixing its generated repositories: the per-platform hubs
-                `<name>_<platform>` (e.g. `kmp_deps_jvm`) and the artifact repositories behind them. Several
+                doc = """Name of the install, defaulting to `kotlin`, prefixing its generated repositories: the
+                per-platform hubs `<name>_<platform>` (e.g. `kotlin_jvm`) and the artifact repositories behind them. Several
                 `kmp.install(...)` tags, each with its own name, resolve dependency sets independently.""",
             ),
             "dependencies": attr.string_list(

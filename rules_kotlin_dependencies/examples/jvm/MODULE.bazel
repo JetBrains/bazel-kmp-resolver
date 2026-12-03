@@ -37,12 +37,11 @@ local_path_override(
 
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
-# One install: coroutines, for the JVM, from Maven Central. The name
-# `kotlin` install name prefixes the generated repositories; the
+# One install: coroutines, for the JVM, from Maven Central. The default
+# install name `kotlin` prefixes the generated repositories; the
 # dependencies/platforms/repositories attributes are the resolver's inputs
 # and the fact key's material (see rules/facts.bzl).
 kmp.install(
-    name = "kotlin",
     dependencies = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
     platforms = ["jvm"],
     repositories = ["https://repo1.maven.org/maven2"],

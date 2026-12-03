@@ -66,7 +66,7 @@ MANIFEST_SCHEMA_VERSION = "manifest.v1"
 
 # A resolution the resolver does not need to compute: an install without
 # artifacts. Why bother at all? An install always gets its per-platform
-# repositories — because a consumer may `use_repo(kmp, "kmp_deps_jvm")` and
+# repositories — because a consumer may `use_repo(kmp, "kotlin_jvm")` and
 # reference targets in it even when the install resolves nothing, and Bazel
 # evaluation is lazy: an `use_repo`'d repository that a build references but
 # that does not exist is an error. Serving a structurally valid, empty
