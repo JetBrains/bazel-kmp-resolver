@@ -1,8 +1,6 @@
 # =============================================================================
-# TUTORIAL — examples/android: same shape as examples/jvm (see its
-# MODULE.bazel banner), for the `android` platform — with the three
-# interesting PUBLICATION SHAPES an Android repository must handle, one
-# library each:
+# Example Android consumer configured with rules_android's SDK and toolchains.
+# It exercises three publication shapes:
 #   * a real `.aar` publisher (annotation-experimental) → aar_import,
 #   * a jar-only publisher (annotation: no resources to package) → the
 #     JVM import pair as the fallback,
@@ -16,11 +14,25 @@
 # =============================================================================
 
 bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")
+bazel_dep(name = "rules_android", version = "0.8.1")
 
 local_path_override(
     module_name = "rules_kotlin_dependencies",
     path = "../..",
 )
+
+remote_android_extensions = use_extension(
+    "@rules_android//bzlmod_extensions:android_extensions.bzl",
+    "remote_android_tools_extensions",
+)
+use_repo(remote_android_extensions, "android_tools")
+
+android_sdk_repository_extension = use_extension(
+    "@rules_android//rules/android_sdk_repository:rule.bzl",
+    "android_sdk_repository_extension",
+)
+use_repo(android_sdk_repository_extension, "androidsdk")
+register_toolchains("@androidsdk//:sdk-toolchain", "@androidsdk//:all")
 
 kmp = use_extension("@rules_kotlin_dependencies//rules:extensions.bzl", "kmp")
 
@@ -29,6 +41,8 @@ kmp.install(
     dependencies = [
         # An `.aar` publisher; the Android repository imports it with `aar_import`.
         "androidx.annotation:annotation-experimental:1.4.1",
+        # A resource-bearing Android library for the consumer's Android resource merge.
+        "androidx.core:core:1.15.0",
         # Publishes no `.aar`, only a jar: the Android repository falls back to the JVM import pair.
         "androidx.annotation:annotation:1.9.1",
         # Publishes no artifact at all for Android, only dependencies: JetBrains Compose's runtime

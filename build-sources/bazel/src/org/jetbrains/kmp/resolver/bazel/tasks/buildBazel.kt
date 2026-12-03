@@ -55,9 +55,11 @@ private val EXAMPLE_TARGETS: Map<String, List<String>> =
                 "@kmp_deps_ios_arm64//:co_touchlab_sqliter_driver_iosarm64_1_4_0_cinterop_0",
                 "@kmp_deps_macos_arm64//:org_jetbrains_kotlinx_kotlinx_coroutines_core",
             ),
-        // An `.aar`, a jar fallback, and a library redirecting to its AndroidX dependencies.
+        // An Android consumer exercising AAR imports, jar fallbacks, dependency groups, and
+        // resources.
         "android" to
             listOf(
+                "//:android_consumer",
                 "@kmp_deps_android//:androidx_annotation_annotation_experimental",
                 "@kmp_deps_android//:androidx_annotation_annotation",
                 "@kmp_deps_android//:org_jetbrains_compose_runtime_runtime",

@@ -1,8 +1,9 @@
 """Default JVM import rules, the instantiation target of the `jvm` platform hub repositories.
 
-`jvm_import` wraps a prebuilt jar (and its sources jar) in a `JavaInfo`; `jvm_library` carries the
-library's exported and runtime-only dependencies, forwarded to `@rules_java`'s `java_library`.
-Swap both through the `jvm_import_bzl` label of the `kmp.install(...)` tag.
+`jvm_import` wraps a prebuilt jar (and its sources jar) in the standard `JavaInfo`; `jvm_library`
+carries exported and runtime-only dependencies through `@rules_java`'s `java_library`. This supports
+ordinary Java and Kotlin JVM consumers without a custom import rule. Swap both through the
+`jvm_import_bzl` label of the `kmp.install(...)` tag when a build needs different JVM rules.
 """
 
 # =============================================================================

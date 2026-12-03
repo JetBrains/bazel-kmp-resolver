@@ -143,11 +143,19 @@ Alternatively, the resolver reads `NETRC` (basic authentication only) when it is
 `--repo_env=NETRC=...`; Bazel's built-in repository downloads also support netrc authentication. The
 credentials are not resolution-fact inputs, so changing them does not force a new dependency resolution.
 
-## Pluggable import rules
+## Default import rules
 
-The default import rules of `//rules/imports` are minimal: enough for classpath-style consumption
-and IDE indexing, no compilation. A consumer with real toolchains swaps them by re-exporting its
-rules under the expected symbol names:
+The default JVM imports use `rules_java`'s standard `JavaInfo` and `java_library` providers, so
+ordinary Java and Kotlin JVM targets can compile and run against resolved jars without an override.
+
+The default Android imports adapt `rules_android`'s `aar_import` and `android_library` rules. They
+provide Android/Java dependency metadata, source jars, and Android resource processing for AARs and
+dependency-only variants. Android consumers must configure the SDK and register Android toolchains
+in their root module; for example, use the `rules_android` Bzlmod extensions as in
+`examples/android/MODULE.bazel`. JVM-only consumers do not need to configure an Android SDK.
+
+Custom import rules remain available through the `*_import_bzl` attributes. Re-export rules under the
+expected symbol names and preserve the generated-rule attributes:
 
 ```starlark
 # kmp_imports.bzl — swap rules_kotlin's kt_klib_import in

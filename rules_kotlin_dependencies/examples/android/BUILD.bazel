@@ -1,22 +1,29 @@
 # =============================================================================
-# TUTORIAL — examples/android/BUILD.bazel.
-#
-# No Android SDK is wired here (as with the wasmjs/native examples), so
-# building proves the analysis and the downloads of the three target
-# kinds the android hub generated: the `.aar` import, the jar-fallback
-# JVM pair, and the Compose redirect — the last one transitively
-# downloading the whole AndroidX dependency subtree it points at.
-#
-# Building it all:    the three bazel build lines below.
+# Android example consumer: building this target checks actual Java compilation and
+# Android resource processing across imported AARs, JVM jars, and dependency-only groups.
 # =============================================================================
+
+load("@rules_android//android:rules.bzl", "android_library")
 
 # The staged, locally built resolver binary the kmp.resolver tag above points to.
 exports_files(["resolver-local"])
 
-# No Android SDK is wired here: building the generated targets proves the analysis and the
-# downloads — the `.aar` of annotation-experimental, the jar fallback of annotation, and the
-# Compose runtime redirecting to its AndroidX dependencies:
+# The direct targets are useful for inspecting each publication shape. The consumer target below
+# compiles against the imports together and processes its own resources alongside dependency AARs.
 #
 #     bazel build @kmp_deps_android//:androidx_annotation_annotation_experimental
 #     bazel build @kmp_deps_android//:androidx_annotation_annotation
 #     bazel build @kmp_deps_android//:org_jetbrains_compose_runtime_runtime
+
+android_library(
+    name = "android_consumer",
+    manifest = "AndroidManifest.xml",
+    srcs = ["src/AndroidConsumer.java"],
+    resource_files = ["res/values/strings.xml"],
+    deps = [
+        "@kmp_deps_android//:androidx_annotation_annotation_experimental",
+        "@kmp_deps_android//:androidx_annotation_annotation",
+        "@kmp_deps_android//:androidx_core_core",
+        "@kmp_deps_android//:org_jetbrains_compose_runtime_runtime",
+    ],
+)

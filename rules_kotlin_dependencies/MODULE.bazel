@@ -70,6 +70,10 @@ use_repo(
 # -----------------------------------------------------------------------------
 bazel_dep(name = "rules_java", version = "9.9.0")
 
+# The default Android imports delegate to rules_android. Android consumers configure its SDK
+# extension and toolchains in their root module; JVM-only consumers do not need an Android SDK.
+bazel_dep(name = "rules_android", version = "0.8.1")
+
 # -----------------------------------------------------------------------------
 # The Starlark unit test framework
 #
