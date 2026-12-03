@@ -36,12 +36,12 @@ kmp.install(
 )
 kmp.resolver(
     # The examples run against the locally built resolver (see examples/jvm/MODULE.bazel).
-    local = {
-        "linux-arm64": "//:resolver-local",
-        "linux-x64": "//:resolver-local",
-        "macos-arm64": "//:resolver-local",
-        "macos-x64": "//:resolver-local",
-        "windows-x64": "//:resolver-local",
+    url = {
+        "linux-arm64": "file://%workspace%/resolver-local",
+        "linux-x64": "file://%workspace%/resolver-local",
+        "macos-arm64": "file://%workspace%/resolver-local",
+        "macos-x64": "file://%workspace%/resolver-local",
+        "windows-x64": "file://%workspace%/resolver-local",
     },
 )
 # Two hubs, both visible; each carries the same target names, resolved

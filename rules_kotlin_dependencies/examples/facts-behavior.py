@@ -40,7 +40,7 @@ class MavenRepository(SimpleHTTPRequestHandler):
     def send_head(self):
         token = self.headers.get("Authorization")
         self.server.requests.append((token, self.command, self.path))
-        if token not in ("Bearer resolver", "Bearer downloader"):
+        if self.path != "/resolver" and token not in ("Bearer resolver", "Bearer downloader"):
             self.send_error(401)
             return None
         return super().send_head()
@@ -69,12 +69,14 @@ def exercise(workspace, repository, server, binary):
 
     def run(*args, check=True, capture=False):
         return subprocess.run(
-            [bazel, f"--output_base={output_base}", *args],
+            [bazel, f"--output_base={output_base}", args[0], f"--repository_cache={workspace.parent / 'repository-cache'}", *args[1:]],
             cwd=workspace, check=check, capture_output=capture, text=True,
         )
 
     local = workspace / binary.name
     shutil.copy2(binary, local)
+    remote_resolver = repository / "resolver"
+    shutil.copy2(binary, remote_resolver)
     shutil.copy(RULES / ".bazelversion", workspace)
     (workspace / "BUILD.bazel").write_text(f'exports_files(["{local.name}"])\n')
     resolver_auth = credential_helper(workspace, "resolver")
@@ -86,15 +88,15 @@ def exercise(workspace, repository, server, binary):
         f"--credential_helper=127.0.0.1={downloader_auth}",
     ]
 
-    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None, local_overrides=None):
+    def configure(dependencies, fetch_sources, include_resolver=True, repositories=None, resolver_urls=None, resolver_sha256=None):
         if repositories is None:
             repositories = [registry]
-        if local_overrides is None:
-            local_overrides = {
-                host: f"//:{local.name}"
-                for host in ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
-            }
-        resolver_tag = f'kmp.resolver(local = {json.dumps(local_overrides)})\n' if include_resolver else ""
+        hosts = ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
+        if resolver_urls is None:
+            resolver_urls = {host: f"file://%workspace%/{local.name}" for host in hosts}
+        if resolver_sha256 is None:
+            resolver_sha256 = {}
+        resolver_tag = f'kmp.resolver(url = {json.dumps(resolver_urls)}, sha256 = {json.dumps(resolver_sha256)})\n' if include_resolver else ""
         (workspace / "MODULE.bazel").write_text(
             'module(name = "test_consumer")\n'
             'bazel_dep(name = "rules_kotlin_dependencies", version = "0.5.0")\n'
@@ -124,45 +126,61 @@ def exercise(workspace, repository, server, binary):
     configure(
         ["example:library:1"],
         False,
-        local_overrides={"unsupported-host": f"//:{local.name}"},
+        resolver_urls={"unsupported-host": "https://example.test/resolver"},
     )
     result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)
     assert result.returncode and "unsupported host" in result.stderr, result.stderr
 
+    configure(
+        ["example:library:1"],
+        False,
+        resolver_urls={"linux-x64": "ftp://example.test/resolver"},
+    )
+    result = run("query", *flags, "@testing_jvm//:all", check=False, capture=True)
+    assert result.returncode and "must use https://, http://, or file://" in result.stderr, result.stderr
+
     coordinates = ["example:library:1"]
     jar = publish(repository, "library", workspace.parent.name)
-    configure(coordinates, False)
+    resolver_url = f"http://127.0.0.1:{server.server_port}/resolver"
+    resolver_hosts = ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64", "windows-x64")
+    remote_urls = {host: resolver_url for host in resolver_hosts}
+    resolver_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+    remote_checksums = {host: resolver_sha256 for host in resolver_hosts}
+    configure(coordinates, False, resolver_urls=remote_urls, resolver_sha256=remote_checksums)
     try:
         run("build", *flags, TARGET)
         assert_built(jar)
         jar_path = "/example/library/1/library-1.jar"
         assert ("Bearer resolver", "GET", jar_path) in server.requests, server.requests
         assert ("Bearer downloader", "GET", jar_path) in server.requests, server.requests
+        assert ("Bearer downloader", "GET", "/resolver") in server.requests, server.requests
 
         # A new fact, in the same output base, must see a republished coordinate.
         jar = publish(repository, "library", f"{workspace.parent.name}-republished")
         publish(repository, "another", "second dependency")
         coordinates.append("example:another:1")
-        configure(coordinates, False)
+        configure(coordinates, False, resolver_urls=remote_urls, resolver_sha256=remote_checksums)
         run("build", *flags, TARGET)
         assert_built(jar)
 
         # Force extension evaluation after expunge but keep exactly the same resolution key.
         run("clean", "--expunge")
         server.requests.clear()
-        configure(coordinates, True)
+        configure(coordinates, True, resolver_urls=remote_urls, resolver_sha256=remote_checksums)
         run("query", *flags, "--lockfile_mode=error", "--repository_disable_download", TARGET)
         assert not server.requests, f"Locked build contacted Maven: {server.requests}"
 
         lockfile = workspace / "MODULE.bazel.lock"
         locked = lockfile.read_bytes()
-        configure(list(reversed(coordinates)), True)
+        configure(list(reversed(coordinates)), True, resolver_urls=remote_urls, resolver_sha256=remote_checksums)
         result = run("query", *flags, "--lockfile_mode=error", TARGET, check=False, capture=True)
         assert result.returncode and "has changed its facts" in result.stderr, result.stderr
         assert lockfile.read_bytes() == locked, "A strict-mode miss modified the lockfile"
+        # A file URL watches the workspace binary and stores facts by its current checksum.
         configure(coordinates, True)
+        run("query", *flags, TARGET)
 
-        # A replacement executable at the same label must invalidate the extension.
+        # Replacing a watched file URL must invalidate the extension.
         local.write_bytes(b"invalid test resolver")
         result = run("query", *flags, TARGET, check=False, capture=True)
         assert result.returncode and "resolver" in result.stderr.lower(), result.stderr

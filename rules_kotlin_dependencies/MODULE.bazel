@@ -43,7 +43,7 @@ module(
     bazel_compatibility = [">=9.0.0"],
 )
 
-# Only local resolver pins use this prebuilt checksum tool.
+# Local file URL pins use this prebuilt checksum tool to invalidate facts when a binary changes.
 bazel_dep(name = "bazel_lib", version = "3.8.0")
 coreutils = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains")
 coreutils.coreutils(version = "0.9.0")

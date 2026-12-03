@@ -34,9 +34,8 @@ materialization.
 # the key must carry everything that determines the stored value:
 #   * the two schema constants below — our own code/version pins,
 #   * everything the user declared (the install's inputs),
-#   * the resolver release version and all declared checksums, or the host
-#     and label for a local resolver. Each local fact stores the manifest under
-#     the SHA-256 of the local binary, which is checked before reuse.
+#   * the resolver URL, execution host, and declared checksum. A local file URL
+#     stores the manifest under the binary's SHA-256, which is checked before reuse.
 #   * the Node.js version and archive checksums, for wasmjs installs.
 #     The archives include npm, which resolves the klibs' npm dependencies.
 #

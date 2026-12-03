@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Stages the locally built resolver binary into every example workspace, as the `resolver-local`
-# file their `kmp.resolver(local_* = "//:resolver-local")` tags point to. The examples run against
-# the local build so that they track unreleased resolver changes; releases pin published binaries
-# through `kmp.resolver(version = ..., sha256 = {...})` instead.
+# Stages the locally built resolver binary into every example workspace as `resolver-local`, the
+# `file://%workspace%/resolver-local` URL used by each example's `kmp.resolver` tag. The examples run
+# against the local build so that they track unreleased resolver changes; the default resolver URLs
+# point to the published `0.5.0` release assets.
 #
 #     ./kotlin do buildNativeImage                                   # repository root
 #     rules_kotlin_dependencies/examples/stage-local-resolver.sh

@@ -1,9 +1,8 @@
 """Acquisition and invocation of the `bazel-kmp-resolver` binary, ported from intellij-community's
 `fleet/build/rules/kmp.bzl`.
 
-Pinned through the `resolver` tag: either a released `version` with optional per-host `sha256` checksums,
-or a host-keyed `local` label dictionary of binaries built by `./kotlin do buildNativeImage`. Release facts carry
-the version and declared release checksums. Local facts carry the checksum of the watched binary.
+Resolver URLs default to the `0.5.0` release assets and can be overridden per host, with optional SHA-256
+checksums. `file://` URLs watch and hash their local binary so replacing it invalidates its fact.
 """
 
 # =============================================================================
@@ -35,9 +34,8 @@ the version and declared release checksums. Local facts carry the checksum of th
 # WHAT THIS FILE DOES, top to bottom:
 #   * maps the host OS/arch to a small key both the resolver's releases and
 #     the Node.js distributions use (`linux_x64`, `macos_arm64`, ...),
-#   * locates the resolver binary for THIS host: a host-keyed `local` label
-#     (development: freshly built by ./kotlin do buildNativeImage, staged
-#     into the consuming workspace) or a downloaded release pinned by sha256,
+#   * locates the resolver binary for THIS host: its default release URL or
+#     a host-keyed URL override, optionally pinned by sha256,
 #   * locates hermetic Node.js/npm for wasmjs installs,
 #   * assembles the resolver's command line — flag names LOCKED by the
 #     resolver's CliNameTest, so any rename here must go with a resolver
@@ -58,6 +56,7 @@ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
 load(":facts.bzl", "sorted_dict_items")
 
 _RESOLVER_BINARY_URL_PREFIX = "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/%s"
+_DEFAULT_RESOLVER_VERSION = "0.5.0"
 
 # Release asset file names per host key; `windows_arm64` reuses the x64 asset, as GraalVM does not
 # support ARM64 Windows and the publish workflow ships a single x64 binary.
@@ -74,7 +73,7 @@ _RESOLVER_ASSET_BY_HOST = {
     "windows_arm64": "bazel-kmp-resolver-windows-x64.exe",
 }
 
-# `sha256` dictionary keys of the resolver tag, per host. The tag spells keys
+# `url` and `sha256` dictionary keys of the resolver tag, per host. The tag spells keys
 # with a dash (`macos-arm64`), internal host keys with an underscore; the
 # resolver's release assets use the dashed form in their file names, so the
 # tag follows the releases.
@@ -87,13 +86,14 @@ _SHA256_KEY_BY_HOST = {
     "windows_arm64": "windows-arm64",
 }
 
-# Local binary labels are keyed by the dashed host keys also used by `sha256`.
-#
-# THE LOCAL MODE: for development and for this repository's own tests, the
-# tag points at a file inside the consuming workspace (an exports_files'd
-# copy of the ./kotlin do buildNativeImage output — see examples/). A fresh
-# local binary has a fresh sha256, which invalidates every cached
-# resolution via the fact key: tests always run against what was just built.
+_RESOLVER_HOSTS = [
+    "linux_arm64",
+    "linux_x64",
+    "macos_arm64",
+    "macos_x64",
+    "windows_arm64",
+    "windows_x64",
+]
 # The bundled npm CLI is run as `node npm-cli.js ...` on every host. The
 # complete archive pins come from https://nodejs.org/dist/v22.22.2/SHASUMS256.txt.
 _DEFAULT_NODE_VERSION = "22.22.2"
@@ -206,74 +206,100 @@ def node_tooling(module_ctx, pin):
         npm_cli_js = root.get_child("node_modules/npm/bin/npm-cli.js" if pin.windows else "lib/node_modules/npm/bin/npm-cli.js"),
     )
 
-def resolver_release_pin(resolver_tag):
-    """Returns the release's host-independent identity and per-host checksums."""
-    checksums = _normalized_checksums(resolver_tag.sha256, "kmp.resolver sha256")
-    if "windows-x64" in checksums:
-        windows_arm64 = checksums.setdefault("windows-arm64", checksums["windows-x64"])
-        if windows_arm64 != checksums["windows-x64"]:
-            fail("kmp.resolver sha256 must use the same checksum for both Windows hosts because they share one asset.")
-    return struct(
-        identity = ["release", resolver_tag.version, sorted_dict_items(checksums)],
-        checksums = checksums,
-    )
-
-def resolver_local_labels(resolver_tag):
-    """Returns the local resolver labels declared for each host."""
-    local_labels = {}
-    for key, label in resolver_tag.local.items():
+def resolver_url_map(resolver_tag):
+    """Returns default resolver URLs overridden by the tag's host-keyed URLs."""
+    declared_urls = {}
+    for key, url in resolver_tag.url.items():
         host = key.replace("-", "_")
         if host not in _SHA256_KEY_BY_HOST:
-            fail("kmp.resolver local got an unsupported host %r; supported hosts are %s." % (
+            fail("kmp.resolver url got an unsupported host %r; supported hosts are %s." % (
                 key,
                 ", ".join(sorted(_SHA256_KEY_BY_HOST.values())),
             ))
-        if host in local_labels:
-            fail("kmp.resolver local declares host %r more than once after normalizing host keys." % host)
-        local_labels[host] = label
+        if host in declared_urls:
+            fail("kmp.resolver url declares host %r more than once after normalizing host keys." % host)
+        if not url or not (url.startswith("https://") or url.startswith("http://") or url.startswith("file://")):
+            fail("kmp.resolver url for host %s must use https://, http://, or file://, got %r." % (key, url))
+        if any([character in url for character in [" ", "\n", "\r", "\t"]]):
+            fail("kmp.resolver url for host %s must not contain whitespace." % key)
+        declared_urls[host] = url
 
-    if "windows_arm64" not in local_labels and "windows_x64" in local_labels:
-        local_labels["windows_arm64"] = local_labels["windows_x64"]
+    release_url_prefix = _RESOLVER_BINARY_URL_PREFIX % _DEFAULT_RESOLVER_VERSION
+    urls = {
+        host: declared_urls.get(host, "%s/%s" % (release_url_prefix, _RESOLVER_ASSET_BY_HOST[host]))
+        for host in _RESOLVER_HOSTS
+    }
+    if "windows_arm64" not in declared_urls:
+        urls["windows_arm64"] = urls["windows_x64"]
+    return urls
 
-    return local_labels
+def resolver_identity(resolver_tag, host, urls = None):
+    """Returns a host-specific identity for the selected URL and its declared checksum."""
+    urls = urls or resolver_url_map(resolver_tag)
+    checksums = _normalized_checksums(resolver_tag.sha256, "kmp.resolver sha256")
+    url = urls[host]
+    checksum_key = _SHA256_KEY_BY_HOST[host]
+    checksum = checksums.get(checksum_key, "")
+    if host == "windows_arm64" and url == urls["windows_x64"]:
+        windows_x64_checksum = checksums.get("windows-x64", "")
+        if checksum and windows_x64_checksum and checksum != windows_x64_checksum:
+            fail("kmp.resolver sha256 must use the same checksum for Windows hosts that share one URL.")
+        checksum = checksum or windows_x64_checksum
+    return ["url", host, url, checksum]
 
-def resolver_pin(module_ctx, resolver_tag, host, local_label):
-    """Validates a resolver pin without acquiring a release binary."""
-    if local_label != None:
-        binary_path = module_ctx.path(local_label)
-        module_ctx.watch(binary_path)
-        if not binary_path.exists:
-            fail("The resolver binary %s of the kmp.resolver tag does not exist; build it in the resolver checkout with './kotlin do buildNativeImage' and copy it to the label." % local_label)
-        return struct(
-            local_path = binary_path,
-            sha256 = _sha256_of_file(module_ctx, host, binary_path),
-        )
+def _resolver_file_path(module_ctx, host, url):
+    file_path = url[len("file://"):]
+    if file_path.startswith("%workspace%/"):
+        workspace_root = _workspace_root(module_ctx)
+        file_path = "%s/%s" % (workspace_root, file_path[len("%workspace%/"):])
+    elif file_path.startswith("%workspace%"):
+        fail("A kmp.resolver file URL must use the form file://%workspace%/<path>.")
 
-    if not resolver_tag.version:
-        fail("The kmp.resolver tag pins neither a release (version) nor a local binary for host %s; configure kmp.resolver(version = ...) with an optional sha256 = {...}, or a local = {...} label dictionary." % host)
+    if host.startswith("windows_") and len(file_path) > 2 and file_path[0] == "/" and file_path[2] == ":":
+        file_path = file_path[1:]
+    is_absolute = file_path.startswith("/") or (len(file_path) > 2 and file_path[1:3] == ":/")
+    if not is_absolute:
+        fail("A kmp.resolver file URL must use an absolute path or file://%workspace%/<path>, got %r." % url)
+    return module_ctx.path(file_path)
 
-    release = resolver_release_pin(resolver_tag)
-    sha256_key = _SHA256_KEY_BY_HOST[host]
-    sha256 = release.checksums.get(sha256_key, "")
+def resolver_pin(module_ctx, resolver_tag, host, urls = None):
+    """Validates the host's URL and watches local files without acquiring remote binaries."""
+    urls = urls or resolver_url_map(resolver_tag)
+    identity = resolver_identity(resolver_tag, host, urls)
+    url = identity[2]
+    checksum = identity[3]
+    local_path = None
+    content_sha256 = ""
+    if url.startswith("file://"):
+        local_path = _resolver_file_path(module_ctx, host, url)
+        module_ctx.watch(local_path)
+        if not local_path.exists:
+            fail("The resolver file %s of the kmp.resolver url does not exist." % local_path)
+        content_sha256 = _sha256_of_file(module_ctx, host, local_path)
+        if checksum and checksum != content_sha256:
+            fail("The resolver file %s has SHA-256 %s, which does not match the declared checksum %s." % (
+                local_path,
+                content_sha256,
+                checksum,
+            ))
     return struct(
-        identity = release.identity,
-        local_path = None,
-        version = resolver_tag.version,
-        asset = _RESOLVER_ASSET_BY_HOST[host],
-        sha256 = sha256,
+        identity = identity,
+        host = host,
+        url = url,
+        local_path = local_path,
+        sha256 = checksum,
+        content_sha256 = content_sha256,
     )
 
 def resolver_binary(module_ctx, pin):
-    """Returns the resolver executable path, downloading the pinned release on demand."""
+    """Returns the resolver executable path, downloading its configured URL on demand."""
     if pin.local_path != None:
         return pin.local_path
 
-    # Include both version and digest in the output path. In-place replacement
-    # of an already executed binary can leave macOS with an invalid signature.
-    download_path = "%s-%s-%s" % (pin.version, pin.sha256, pin.asset)
-    url = "%s/%s" % (_RESOLVER_BINARY_URL_PREFIX % pin.version, pin.asset)
+    url_component = pin.url.replace("/", "_").replace(":", "_").replace("?", "_").replace("&", "_").replace("=", "_").replace("#", "_").replace("%", "_")
+    download_path = "resolver-%s-%s-%s" % (pin.host, pin.sha256 or "unpinned", url_component)
     module_ctx.download(
-        url = url,
+        url = pin.url,
         output = download_path,
         sha256 = pin.sha256,
         executable = True,

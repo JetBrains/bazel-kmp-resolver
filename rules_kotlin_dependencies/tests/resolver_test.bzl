@@ -32,10 +32,10 @@ load(
     "duration_to_millis",
     "host_key",
     "node_pin",
+    "resolver_identity",
     "resolver_binary",
-    "resolver_local_labels",
     "resolver_pin",
-    "resolver_release_pin",
+    "resolver_url_map",
 )
 
 # The fake module_ctx: exactly the members host_key reads, with the
@@ -72,70 +72,32 @@ def _download_arguments(pin):
     resolver_binary(struct(download = download, path = path), pin)
     return arguments
 
-def _release_pin_test_impl(ctx):
+def _resolver_url_test_impl(ctx):
     env = unittest.begin(ctx)
     linux_sha256 = "a" * 64
-    windows_sha256 = "b" * 64
+    default_tag = struct(url = {}, sha256 = {})
+    default_urls = resolver_url_map(default_tag)
+    asserts.equals(env, "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/0.5.0/bazel-kmp-resolver-linux-x64", default_urls["linux_x64"])
+    asserts.equals(env, "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/0.5.0/bazel-kmp-resolver-windows-x64.exe", default_urls["windows_x64"])
+    asserts.equals(env, default_urls["windows_x64"], default_urls["windows_arm64"])
+    asserts.true(env, resolver_identity(default_tag, "linux_x64", default_urls) != resolver_identity(default_tag, "macos_x64", default_urls))
+
+    resolver_url = "http://example.test/resolver"
     resolver_tag = struct(
-        version = "0.5.0",
-        sha256 = {"windows-x64": windows_sha256, "linux-x64": linux_sha256},
+        url = {"linux-x64": resolver_url, "windows-x64": resolver_url},
+        sha256 = {"linux-x64": linux_sha256},
     )
-
-    # Selecting an asset reads the declared pin and does not use the context.
-    linux = resolver_pin(None, resolver_tag, "linux_x64", None)
-    windows = resolver_pin(None, resolver_tag, "windows_arm64", None)
-    asserts.equals(env, linux.identity, windows.identity)
-    asserts.equals(env, linux_sha256, linux.sha256)
-    asserts.equals(env, windows_sha256, windows.sha256)
-    asserts.equals(env, "bazel-kmp-resolver-windows-x64.exe", windows.asset)
-    unpinned_host = resolver_pin(None, resolver_tag, "macos_arm64", None)
-    asserts.equals(env, linux.identity, unpinned_host.identity)
-    asserts.equals(env, "", unpinned_host.sha256)
-    unpinned = resolver_pin(None, struct(version = "0.5.0", sha256 = {}), "linux_x64", None)
-    asserts.equals(env, "", unpinned.sha256)
-    asserts.equals(env, ["release", "0.5.0", []], unpinned.identity)
-    asserts.equals(env, {
-        "url": "https://cache-redirector.jetbrains.com/github.com/JetBrains/bazel-kmp-resolver/releases/download/0.5.0/bazel-kmp-resolver-linux-x64",
-        "output": "0.5.0--bazel-kmp-resolver-linux-x64",
-        "sha256": "",
-        "executable": True,
-    }, _download_arguments(unpinned))
+    urls = resolver_url_map(resolver_tag)
+    asserts.equals(env, resolver_url, urls["linux_x64"])
+    asserts.equals(env, resolver_url, urls["windows_arm64"])
+    linux = resolver_pin(None, resolver_tag, "linux_x64", urls)
+    asserts.equals(env, ["url", "linux_x64", resolver_url, linux_sha256], linux.identity)
+    asserts.equals(env, resolver_url, _download_arguments(linux)["url"])
     asserts.equals(env, linux_sha256, _download_arguments(linux)["sha256"])
-    asserts.equals(env, linux.identity, resolver_release_pin(struct(
-        version = "0.5.0",
-        sha256 = {
-            "linux-x64": linux_sha256.upper(),
-            "windows-arm64": windows_sha256,
-            "windows-x64": windows_sha256,
-        },
-    )).identity)
-    asserts.true(env, linux.identity != resolver_release_pin(struct(
-        version = "0.5.0",
-        sha256 = {"linux-x64": linux_sha256, "windows-x64": "c" * 64},
-    )).identity)
-    return unittest.end(env)
 
-def _local_labels_test_impl(ctx):
-    env = unittest.begin(ctx)
-    windows_x64 = Label("//:windows-x64")
-    windows_arm64 = Label("//:windows-arm64")
-
-    asserts.equals(env, {
-        "linux_x64": Label("//:linux-x64"),
-        "windows_x64": windows_x64,
-        "windows_arm64": windows_x64,
-    }, resolver_local_labels(struct(local = {
-        "linux-x64": Label("//:linux-x64"),
-        "windows-x64": windows_x64,
-    })))
-    asserts.equals(env, {
-        "windows_x64": windows_x64,
-        "windows_arm64": windows_arm64,
-    }, resolver_local_labels(struct(local = {
-        "windows-x64": windows_x64,
-        "windows-arm64": windows_arm64,
-    })))
-
+    unpinned = resolver_pin(None, default_tag, "macos_arm64", default_urls)
+    asserts.equals(env, "", unpinned.sha256)
+    asserts.equals(env, default_urls["macos_arm64"], _download_arguments(unpinned)["url"])
     return unittest.end(env)
 
 def _node_pin_test_impl(ctx):
@@ -215,8 +177,7 @@ def _npm_repository_name_test_impl(ctx):
     return unittest.end(env)
 
 host_key_test = unittest.make(_host_key_test_impl)
-release_pin_test = unittest.make(_release_pin_test_impl)
-local_labels_test = unittest.make(_local_labels_test_impl)
+resolver_url_test = unittest.make(_resolver_url_test_impl)
 node_pin_test = unittest.make(_node_pin_test_impl)
 duration_to_millis_test = unittest.make(_duration_to_millis_test_impl)
 artifact_repository_name_test = unittest.make(_artifact_repository_name_test_impl)
@@ -226,8 +187,7 @@ def resolver_test_suite(name):
     unittest.suite(
         name,
         host_key_test,
-        release_pin_test,
-        local_labels_test,
+        resolver_url_test,
         node_pin_test,
         duration_to_millis_test,
         artifact_repository_name_test,

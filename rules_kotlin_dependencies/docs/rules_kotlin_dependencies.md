@@ -18,12 +18,13 @@ kmp.install(
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
-kmp.resolver(
-    version = "0.5.0",
-    sha256 = {"linux-x64": "...", "macos-arm64": "...", ...},
-)
+# Optional. By default, the extension uses the 0.5.0 release URLs.
+kmp.resolver(url = {"linux-x64": "https://example.com/bazel-kmp-resolver-linux-x64"})
 use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
 ```
+
+The default URLs point to the `0.5.0` release assets and require that release to be published. Consumers
+can omit `kmp.resolver(...)` for the defaults or override any subset of host URLs.
 
 Then depend on a library by its versionless, sanitized Maven module name from any platform repo:
 
@@ -50,17 +51,23 @@ deps = ["@kmp_deps_jvm//:org_jetbrains_kotlinx_kotlinx_coroutines_core"]
 | `klib_import_bzl` | label | `//rules/imports:klib.bzl` | bzl exporting `klib_import`/`klib_library`. |
 | `wasmjs_import_bzl` | label | `//rules/imports:wasmjs.bzl` | bzl exporting `wasmjs_import`/`wasmjs_library`. |
 
-### `kmp.resolver(...)` — exactly one, root module only
+### `kmp.resolver(...)` — optional, at most one, root module only
 
-Either a released resolver, or — for development — a locally built binary:
+URLs are keyed by the execution host. For development, a local binary can use a watched `file://` URL:
 
 ```starlark
-kmp.resolver(version = "0.5.0", sha256 = {"linux-x64": "...", "linux-arm64": "...", ...})  # sha256 is optional
-# Without sha256, the downloaded release asset is not integrity-verified.
-kmp.resolver(version = "0.5.0")
-# or, for development:
-kmp.resolver(local = {"macos-arm64": "//:resolver-local"})
+kmp.resolver(
+    url = {
+        "linux-x64": "file://%workspace%/resolver-local",
+        "macos-arm64": "file://%workspace%/resolver-local",
+    },
+)
 ```
+
+The default URL for each host is its `0.5.0` release asset. `url` overrides only the hosts it names.
+Supported URL schemes are `https://`, `http://`, and `file://`; a local file must be inside the root workspace
+so Bazel can watch it. `%workspace%/path` is expanded relative to that workspace. Optional `sha256` values
+verify either remote downloads or local files; a remote URL without a checksum is not integrity-verified.
 
 Host keys refer to the machine running Bazel's module extension, not the target platforms listed in
 `kmp.install(platforms = ...)`. The canonical keys are `linux-x64`, `linux-arm64`, `macos-x64`,
@@ -69,8 +76,8 @@ Host keys refer to the machine running Bazel's module extension, not the target 
 
 | attr | |
 |---|---|
-| `version` | Released bazel-kmp-resolver version; assets are `bazel-kmp-resolver-<os>-<arch>` binaries. |
-| `sha256` | Optional resolver asset checksums keyed by execution host. Windows ARM64 and x64 share an asset: if both checksums are given they must match; when `windows-arm64` is absent, `windows-x64` supplies its checksum. A missing checksum for the selected host disables integrity verification. |
+| `url` | Optional host-keyed URL overrides. Unspecified hosts use `0.5.0` release URLs. Windows ARM64 uses the x64 URL unless `windows-arm64` is specified. |
+| `sha256` | Optional checksums keyed by execution host. Windows ARM64 uses the x64 checksum when it shares the x64 URL. A remote URL without a checksum is not integrity-verified. |
 | `node_version` | Optional Node.js version for `wasmjs`, default `22.22.2`. A custom version requires `node_sha256`. |
 | `node_sha256` | Checksums for official Node.js archives, keyed by execution host. Pin every host that performs a `wasmjs` resolution with the custom version. Linux uses `.tar.xz`, macOS `.tar.gz`, and Windows `.zip`; Windows ARM64 requires the native ARM64 archive checksum. |
 | `local` | Local resolver binaries keyed by execution host. Bazel watches the selected binary and computes its SHA-256 using pinned Coreutils. Windows ARM64 uses the `windows-x64` binary unless `windows-arm64` is specified. |

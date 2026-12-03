@@ -47,19 +47,15 @@ kmp.install(
     repositories = ["https://repo1.maven.org/maven2"],
 )
 
-# Which resolver binary runs: here the LOCAL mode — all five host labels
-# point at the same staged file, so the same MODULE.bazel works on any
-# machine that staged the right binary for itself.
+# For development, all host URLs point at the staged local binary. Without
+# this tag, the extension uses the default URLs for the 0.5.0 release assets.
 kmp.resolver(
-    # The examples run against the locally built resolver: `./kotlin do buildNativeImage` from the
-    # repository root, then `examples/stage-local-resolver.sh`. Releases pin published binaries
-    # instead: kmp.resolver(version = "0.5.0", sha256 = {...}).
-    local = {
-        "linux-arm64": "//:resolver-local",
-        "linux-x64": "//:resolver-local",
-        "macos-arm64": "//:resolver-local",
-        "macos-x64": "//:resolver-local",
-        "windows-x64": "//:resolver-local",
+    url = {
+        "linux-arm64": "file://%workspace%/resolver-local",
+        "linux-x64": "file://%workspace%/resolver-local",
+        "macos-arm64": "file://%workspace%/resolver-local",
+        "macos-x64": "file://%workspace%/resolver-local",
+        "windows-x64": "file://%workspace%/resolver-local",
     },
 )
 

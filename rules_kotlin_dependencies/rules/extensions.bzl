@@ -8,10 +8,11 @@
         platforms = ["jvm", "wasmjs"],
         repositories = ["https://repo1.maven.org/maven2"],
     )
-    kmp.resolver(version = "0.5.0", sha256 = {"macos-arm64": "...", ...})
+    # Optional: override the default resolver release URL for selected hosts.
+    kmp.resolver(url = {"macos-arm64": "https://example.com/bazel-kmp-resolver"})
     use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
 
-Resolution facts are keyed by the install inputs, resolver pin, and Node.js/npm pin for wasmjs.
+Resolution facts are keyed by the install inputs, host-specific resolver URL and checksum, and Node.js/npm pin for wasmjs.
 The hub repositories use the import rules selected through the install tag's `*_import_bzl` labels.
 """
 
@@ -72,7 +73,7 @@ load(":manifest.bzl", "PLATFORMS", "decode")
 load(":materialize.bzl", "deps_repository_name", "kmp_deps_repository", "materialize_resolution", "render_build_file")
 load(":naming.bzl", "maven_coordinate_parts", "maven_module_id", "validate_maven_module_id")
 load(":repositories.bzl", "register_artifact_repositories")
-load(":resolver.bzl", "host_key", "node_pin", "node_tooling", "resolve_fresh", "resolver_binary", "resolver_local_labels", "resolver_pin", "resolver_release_pin")
+load(":resolver.bzl", "host_key", "node_pin", "node_tooling", "resolve_fresh", "resolver_binary", "resolver_identity", "resolver_pin", "resolver_url_map")
 
 _DEFAULT_INSTALL_NAME = "kmp_deps"
 _INSTALL_NAME_INITIAL_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -275,19 +276,19 @@ def _kmp_extension_impl(module_ctx):
     installs_with_artifacts = [install for install in installs if install.artifacts]
     pin = None
     node_distribution = None
-    release_identity = None
-    local_labels = {}
+    resolver_urls = None
     host = None
     if installs_with_artifacts:
         if resolver_tag == None:
-            fail("No kmp.resolver(...) tag found: pin the resolver with kmp.resolver(version = ..., sha256 = {...}) or a local = {...} binary label dictionary. sha256 is optional.")
+            resolver_tag = struct(
+                url = {},
+                sha256 = {},
+                node_version = "",
+                node_sha256 = {},
+            )
         host = host_key(module_ctx)
-        local_labels = resolver_local_labels(resolver_tag)
-        pin = resolver_pin(module_ctx, resolver_tag, host, local_labels.get(host))
-        if pin.local_path == None:
-            release_identity = pin.identity
-        elif resolver_tag.version:
-            release_identity = resolver_release_pin(resolver_tag).identity
+        resolver_urls = resolver_url_map(resolver_tag)
+        pin = resolver_pin(module_ctx, resolver_tag, host, resolver_urls)
         if any(["wasmjs" in install.platforms for install in installs_with_artifacts]):
             node_distribution = node_pin(resolver_tag, host)
 
@@ -303,24 +304,26 @@ def _kmp_extension_impl(module_ctx):
             wants_node = "wasmjs" in install.platforms
             node_identity = node_distribution.identity if wants_node else None
 
-            # Keep facts from other hosts for this install's current pins.
-            release_key = None
-            if release_identity != None:
-                release_key = resolution_fact_key(install, release_identity, node_identity)
-                if release_key in module_ctx.facts:
-                    facts[release_key] = module_ctx.facts[release_key]
-            local_key = None
-            for local_host, label in local_labels.items():
-                key = resolution_fact_key(install, ["local", local_host, str(label)], node_identity)
-                if local_host == host:
-                    local_key = key
-                elif key in module_ctx.facts:
-                    facts[key] = module_ctx.facts[key]
+            # Keep facts for other hosts whose selected URLs and checksums are unchanged.
+            for other_host in resolver_urls.keys():
+                if other_host == host:
+                    continue
+                other_key = resolution_fact_key(
+                    install,
+                    resolver_identity(resolver_tag, other_host, resolver_urls),
+                    node_identity,
+                )
+                if other_key in module_ctx.facts:
+                    facts[other_key] = module_ctx.facts[other_key]
 
-            if local_key == None:
-                resolution_json = facts.get(release_key)
+            resolution_key = resolution_fact_key(install, pin.identity, node_identity)
+            stored_fact = module_ctx.facts.get(resolution_key)
+            if pin.local_path == None:
+                resolution_json = stored_fact
+            elif stored_fact != None:
+                resolution_json = stored_fact.get(pin.content_sha256)
             else:
-                resolution_json = module_ctx.facts.get(local_key, {}).get(pin.sha256)
+                resolution_json = None
 
             if resolution_json == None:
                 if binary == None:
@@ -328,10 +331,10 @@ def _kmp_extension_impl(module_ctx):
                 if wants_node and node == None:
                     node = node_tooling(module_ctx, node_distribution)
                 resolution_json = resolve_fresh(module_ctx, install, binary, node if wants_node else None)
-            if local_key == None:
-                facts[release_key] = resolution_json
+            if pin.local_path == None:
+                facts[resolution_key] = resolution_json
             else:
-                facts[local_key] = {pin.sha256: resolution_json}
+                facts[resolution_key] = {pin.content_sha256: resolution_json}
 
         # 5. Decode → artifact repositories → hub repositories, all per
         # the layers described in rules/repositories.bzl and
@@ -387,9 +390,8 @@ def _kmp_extension_impl(module_ctx):
 #     missing mandatory attrs fail with Bazel's own messages, so the
 #     checks in _validated_install can stay semantic,
 #
-# Bazel keeps separate evaluation entries for each host so the selected
-# local binary and its file watch cannot be reused on a different host.
-# Facts are scoped to the extension and release fact keys are host-independent.
+# Bazel keeps separate evaluation entries for each host. Resolver fact keys
+# include the selected host, URL and checksum so one host never reuses another's binary result.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -469,18 +471,20 @@ kmp = module_extension(
             ),
         }),
         "resolver": tag_class(attrs = {
-            "version": attr.string(
-                doc = """Released version of the bazel-kmp-resolver to run, e.g. "0.5.0"; its release assets
-                are `bazel-kmp-resolver-<os>-<arch>` binaries.""",
+            "url": attr.string_dict(
+                doc = """Optional resolver binary URLs, keyed by the execution host: `linux-x64`, `linux-arm64`,
+                `macos-x64`, `macos-arm64`, `windows-x64`, or `windows-arm64`. Unspecified hosts use the
+                `0.5.0` release asset; supported schemes are `https://`, `http://`, and `file://`. A local
+                file URL must point inside the root workspace to be watched; `%workspace%/path` is expanded
+                relative to that workspace. Windows ARM64 uses the `windows-x64` URL unless an ARM64 URL is
+                specified. Host keys describe the machine running Bazel, not `kmp.install` target platforms.""",
             ),
             "sha256": attr.string_dict(
-                doc = """Optional SHA-256 checksums of resolver release assets, keyed by the execution host:
+                doc = """Optional SHA-256 checksums of resolver URLs, keyed by the execution host:
                 `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, or `windows-arm64`.
                 Host keys describe the machine running Bazel, not the `kmp.install` target platforms.
-                Windows ARM64 and x64 share one resolver asset: if both keys are present their checksums
-                must match, and `windows-x64` is used for ARM64 when `windows-arm64` is absent. Downloads
-                without a matching checksum are not integrity-verified. Specify the same version and
-                checksum map on every host to share resolution facts.""",
+                A checksum is verified for both downloads and local files; a URL without one is not
+                integrity-verified. Windows ARM64 uses the x64 checksum when it shares the x64 URL.""",
             ),
             "node_version": attr.string(
                 doc = """Node.js release used with its bundled npm for wasmjs resolutions. Defaults to the
@@ -494,13 +498,6 @@ kmp = module_extension(
                 Use `.tar.xz` for Linux, `.tar.gz` for macOS, and `.zip` for Windows; Windows ARM64 needs
                 its native ARM64 archive checksum.""",
             ),
-            "local": attr.string_keyed_label_dict(
-                allow_files = True,
-                doc = """Development: local resolver binary labels keyed by the execution host:
-                `linux-x64`, `linux-arm64`, `macos-x64`, `macos-arm64`, `windows-x64`, or `windows-arm64`.
-                Host keys describe the machine running Bazel, not the `kmp.install` target platforms.
-                Windows ARM64 uses `windows-x64` when `windows-arm64` is absent.""",
-            ),
         }),
     },
     doc = """
@@ -513,7 +510,7 @@ kmp = module_extension(
       `http_archive` rules. Libraries without a platform artifact redirect to their dependencies.
 
       Resolutions are cached in MODULE.bazel.lock through module extension facts, keyed by the
-      install's declarations, the resolver pin, and the Node.js/npm archive pins for `wasmjs`.
+      install's declarations, host-specific resolver URL and checksum, and Node.js/npm archive pins for `wasmjs`.
 
       For private repositories, the resolver uses `NETRC` or its credential helper setting, for
       example `common --repo_env=RULES_KOTLIN_DEPENDENCIES_CREDENTIAL_HELPER=%workspace%/tools/credential-helper`.

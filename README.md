@@ -16,9 +16,12 @@ kmp.install(
     platforms = ["jvm", "wasmjs"],
     repositories = ["https://repo1.maven.org/maven2"],
 )
-kmp.resolver(version = "0.5.0", sha256 = {"macos-arm64": "...", ...})
 use_repo(kmp, "kmp_deps_jvm", "kmp_deps_wasmjs")
 ```
+
+The resolver tag is optional: its default host URLs point to the `0.5.0` release assets. Override selected
+hosts with `kmp.resolver(url = {...})`; optional `sha256` values verify the downloaded or local binary.
+The default URLs require the `0.5.0` release assets to be published.
 
 See `rules_kotlin_dependencies/docs/rules_kotlin_dependencies.md` (usage, tags, pluggable import rules)
 and `rules_kotlin_dependencies/docs/facts.md` (resolution caching). Through the Kotlin Toolchain,

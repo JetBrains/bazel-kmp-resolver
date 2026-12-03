@@ -11,16 +11,16 @@ carrying everything that determines the stored value — the fact key, built in 
 
 - the facts schema and manifest schema versions,
 - the install's name, dependencies, platforms, repositories, substitutions, npm overrides, npm registry,
-- the release version and all declared resolver checksums, or the host and label of the local binary,
+- the resolver URL, execution host, and declared checksum,
 - the pinned Node.js version and archive checksums, including bundled npm, for `wasmjs`.
 
-The value holds the resolver's manifest JSON, rendered into the per-platform hub repositories.
-A local fact stores the manifest under the binary's SHA-256 and requires a matching digest on reuse.
+The value holds the resolver's manifest JSON, rendered into the per-platform hub repositories. For a local file URL,
+the fact stores manifests under the binary's SHA-256 so replacing the file cannot reuse a stale result.
 
 ## When the resolver runs again
 
-A changed dependency declaration, tool pin, local binary, or schema can cause a fact miss. Bazel
-watches the selected local binary and computes its checksum with the pinned Coreutils executable. A release
+A changed dependency declaration, tool pin, URL, checksum, local binary, or schema can cause a fact miss. Bazel
+watches the selected local file URL and computes its checksum with the pinned Coreutils executable. A remote
 fact hit uses the manifest directly, with no resolver or Node.js/npm download or execution.
 `fetch_sources`, import-rule labels, and credentials can change independently of the resolution fact.
 
@@ -34,7 +34,7 @@ fact hit uses the manifest directly, with no resolver or Node.js/npm download or
 
 ## Hosts
 
-Bazel tracks extension evaluations separately for each OS and architecture. A released resolver
-uses one fact key across hosts that declare the same version and checksum map. Checksums are optional
-and only checksums declared in `sha256` affect the key; a release downloaded without a matching
-checksum is not integrity-verified. Local resolver facts are identified by the binary contents.
+Bazel tracks extension evaluations separately for each OS and architecture. Resolver facts are host-specific and
+include that host's selected URL and declared checksum, so one host never reuses another host's resolver result.
+Checksums are optional; remote URLs without a checksum are not integrity-verified, so their contents should remain
+immutable. Local file URLs are watched and keyed by their actual contents.
