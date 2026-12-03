@@ -3,8 +3,13 @@ package org.jetbrains.kmp.resolver
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
 import org.junit.jupiter.api.Disabled
 
@@ -224,5 +229,43 @@ class MultiplatformResolverRegressionTest {
             manifestResourceFilepath =
                 "resolver-manifests/regression/resolves-jvm-variant-reached-through-pom-library-before-its-kmp-library.json",
         )
+    }
+
+    @Test
+    fun `reports kotlin inject ios klib checksum mismatches`() = runBlocking {
+        val repositories = listOf("https://repo.maven.apache.org/maven2")
+        val coordinates =
+            listOf(
+                "me.tatarka.inject:kotlin-inject-runtime:0.9.0",
+                "me.tatarka.inject:kotlin-inject-runtime-kmp:0.9.0",
+            )
+        val fixture =
+            TestResourceReader.readResource(
+                    "resolver-publications/kotlin-inject-0.9.0-ios-arm64-checksum-mismatch.json",
+                )
+                .use { input ->
+                    Json.parseToJsonElement(input.reader().readText()).jsonObject
+                }
+        val failure =
+            assertFailsWith<IllegalArgumentException> {
+                testMultiplatformResolver(
+                    cachePath = createTempDirectory("resolution-cache"),
+                    repositories = repositories,
+                    substitutions = emptyMap(),
+                    platforms = setOf(ResolutionPlatform.IOS_ARM64),
+                    credentials = noCredentials,
+                ) { resolver ->
+                    resolver.resolve(coordinates)
+                }
+            }
+        val failureMessage = failure.message.orEmpty()
+
+        assertTrue("Hashes do not match for sha512" in failureMessage, failureMessage)
+        fixture.getValue("artifacts").jsonArray.forEach { artifactElement ->
+            val artifact = artifactElement.jsonObject
+            assertTrue(artifact.getValue("coordinate").jsonPrimitive.content in failureMessage)
+            assertTrue(artifact.getValue("declaredSha512").jsonPrimitive.content in failureMessage)
+            assertTrue(artifact.getValue("observedSha512").jsonPrimitive.content in failureMessage)
+        }
     }
 }

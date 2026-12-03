@@ -1,0 +1,25 @@
+{
+  "repository": "https://repo.maven.apache.org/maven2",
+  "reproducerCoordinate": "me.tatarka.inject:kotlin-inject-compiler-ksp:0.9.0",
+  "platform": "ios_arm64",
+  "artifacts": [
+    {
+      "coordinate": "me.tatarka.inject:kotlin-inject-runtime-iosarm64:0.9.0",
+      "moduleUrl": "https://repo.maven.apache.org/maven2/me/tatarka/inject/kotlin-inject-runtime-iosarm64/0.9.0/kotlin-inject-runtime-iosarm64-0.9.0.module",
+      "fileName": "kotlin-inject-runtime-iosArm64Main-0.9.0.klib",
+      "artifactUrl": "https://repo.maven.apache.org/maven2/me/tatarka/inject/kotlin-inject-runtime-iosarm64/0.9.0/kotlin-inject-runtime-iosarm64-0.9.0.klib",
+      "declaredSha512": "4ffc608a63ce9aa7ced8bd2932b11c42ba409ca6c538dedcb9b09d439e582c92107dfc8017f9504470bc14909c5b8f3a9d0230b57f7667f5bfe503552a139e39",
+      "observedSha512": "ada5099650863d6470b59bf38293dc4848a68611bb0ec576acd349babc76e554c29f26569c4c57583aa2610d582b16a21b88a9c9210b672eebdebd746fd31688",
+      "sizeBytes": 9796
+    },
+    {
+      "coordinate": "me.tatarka.inject:kotlin-inject-runtime-kmp-iosarm64:0.9.0",
+      "moduleUrl": "https://repo.maven.apache.org/maven2/me/tatarka/inject/kotlin-inject-runtime-kmp-iosarm64/0.9.0/kotlin-inject-runtime-kmp-iosarm64-0.9.0.module",
+      "fileName": "kotlin-inject-runtime-kmp-iosArm64Main-0.9.0.klib",
+      "artifactUrl": "https://repo.maven.apache.org/maven2/me/tatarka/inject/kotlin-inject-runtime-kmp-iosarm64/0.9.0/kotlin-inject-runtime-kmp-iosarm64-0.9.0.klib",
+      "declaredSha512": "83f1801f8c46dea2c37880aea1995803dc03293166ff875b27a845e520a24071d11f622fddc3dd6547ecca3aadd36a2c7604101a9c3bab078c1cbcdcf2cbc059",
+      "observedSha512": "194c6c369c758fdb8031fe3f9b769a7c2180427775e7d8eae60a31bcc055525832e42183d3cf723e0d768f8a353e4242a4e2f02bc894b874addc5323988b8f05",
+      "sizeBytes": 3974
+    }
+  ]
+}
