@@ -17,3 +17,7 @@
 - Feature branches shall be named 'feature/{{GitHub issue number}}/title'.
 - Bugfix branches shall be named 'bugfix/{{GitHub issue number}}/title'.
 - Chores shall be named 'chore/{{GitHub issue number}}/title'.
+
+## Tests
+- When adding new test cases to a suite or test class try to keep the test next to similar tests.
+- Add tests to the bottom of the suite, test class, or related tests
