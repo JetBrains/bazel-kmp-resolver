@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Caches are only saved by pushes to main: GitHub scopes a cache to the branch that saved it, and pull requests (and
+  # release tags) can read main's caches but not each other's. Saving on every pull request would fill the repository's
+  # 10 GB cache storage with caches nobody else can use and evict main's.
+  SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
 # Every job provisions Bazelisk with bazel-contrib/setup-bazel (the version in .bazelversion) and writes the cache flags
 # and `--config=ci` (see .bazelrc: fail on a stale MODULE.bazel.lock, CI log output) into the gitignored user.bazelrc,
 # so that every `bazel` invocation of a job uses them and the same repository cache. The caches live in the workspace
@@ -25,8 +31,10 @@ jobs:
         uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-      - name: Restore or save Bazel repository cache (Maven artifacts, Node.js, ktfmt)
-        uses: actions/cache@v6
+          cache-save: ${{ env.SAVE_CACHES }}
+      - name: Restore Bazel repository cache (Maven artifacts, Node.js, ktfmt)
+        id: repository-cache
+        uses: actions/cache/restore@v6
         with:
           path: .bazel-repository-cache
           key: bazel-repository-test-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'maven_install.json', 'tools/**/extensions.bzl') }}
@@ -43,6 +51,12 @@ jobs:
         run: bazel run //tools/format -- --check
       - name: Run tests
         run: bazel test //...
+      - name: Save Bazel repository cache
+        if: env.SAVE_CACHES == 'true' && steps.repository-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .bazel-repository-cache
+          key: ${{ steps.repository-cache.outputs.cache-primary-key }}
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -69,9 +83,10 @@ jobs:
         uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-      - name: Restore or save GraalVM archive cache
+          cache-save: ${{ env.SAVE_CACHES }}
+      - name: Restore GraalVM archive cache
         id: cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: .graalvm-repository-cache
           key: ${{ steps.key.outputs.key }}
@@ -86,6 +101,14 @@ jobs:
             echo "common --config=ci"
           } > user.bazelrc
           bazel fetch //tools/native-image:all_graalvm_archives
+      - name: Save GraalVM archive cache
+        # On a pull request without a cache on main, the native-image jobs download the archive they need themselves.
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .graalvm-repository-cache
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
 
   native-image:
     needs:
@@ -121,6 +144,7 @@ jobs:
         uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
+          cache-save: ${{ env.SAVE_CACHES }}
       - name: Restore GraalVM archive cache
         uses: actions/cache/restore@v6
         with:
