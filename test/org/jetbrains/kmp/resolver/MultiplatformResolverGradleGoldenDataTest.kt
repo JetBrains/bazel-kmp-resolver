@@ -184,7 +184,7 @@ private fun assertEqualsGradleDumps(
     requested: List<String>,
     resolved: List<MultiplatformVariant>,
 ) {
-    val goldenDataDirectory = Path("testResources/gradleProjects/golden-data/$gradleProjectName")
+    val goldenDataDirectory = testResourceFile("gradleProjects/golden-data/$gradleProjectName")
     if (!goldenDataDirectory.isDirectory())
         error("Gradle golden data  directory does not exist: $goldenDataDirectory")
 

@@ -1,0 +1,147 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+load(":native_image.bzl", "graalvm_toolchain")
+
+package(default_visibility = ["//visibility:private"])
+
+# One GraalVM toolchain per platform, registered in MODULE.bazel; only the archive of the resolved one is downloaded.
+# native-image cannot cross-compile, so each one is restricted to an exec platform equal to the target platform:
+# building `//:native_image` for another platform fails with "No matching toolchains found". `manual` so that
+# `bazel build //...` does not download the GraalVM of every platform.
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//:__pkg__"],
+)
+
+graalvm_toolchain(
+    name = "graalvm_linux_arm64",
+    home = "@graalvm_linux_arm64//:home",
+    native_image = "@graalvm_linux_arm64//:native_image",
+    platform = "linux-arm64",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "graalvm_linux_arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":graalvm_linux_arm64",
+    toolchain_type = ":toolchain_type",
+)
+
+graalvm_toolchain(
+    name = "graalvm_linux_x64",
+    home = "@graalvm_linux_x64//:home",
+    native_image = "@graalvm_linux_x64//:native_image",
+    platform = "linux-x64",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "graalvm_linux_x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":graalvm_linux_x64",
+    toolchain_type = ":toolchain_type",
+)
+
+graalvm_toolchain(
+    name = "graalvm_macos_arm64",
+    home = "@graalvm_macos_arm64//:home",
+    native_image = "@graalvm_macos_arm64//:native_image",
+    platform = "macos-arm64",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "graalvm_macos_arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":graalvm_macos_arm64",
+    toolchain_type = ":toolchain_type",
+)
+
+graalvm_toolchain(
+    name = "graalvm_macos_x64",
+    home = "@graalvm_macos_x64//:home",
+    native_image = "@graalvm_macos_x64//:native_image",
+    platform = "macos-x64",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "graalvm_macos_x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":graalvm_macos_x64",
+    toolchain_type = ":toolchain_type",
+)
+
+graalvm_toolchain(
+    name = "graalvm_windows_x64",
+    home = "@graalvm_windows_x64//:home",
+    native_image = "@graalvm_windows_x64//:native_image",
+    platform = "windows-x64",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "graalvm_windows_x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":graalvm_windows_x64",
+    toolchain_type = ":toolchain_type",
+)
+
+# All GraalVM archives, for every OS. `bazel fetch //tools/native-image:all_graalvm_archives --repository_cache=<dir>`
+# downloads them into the repository cache.
+filegroup(
+    name = "all_graalvm_archives",
+    srcs = [
+        "@graalvm_linux_arm64//:native_image",
+        "@graalvm_linux_x64//:native_image",
+        "@graalvm_macos_arm64//:native_image",
+        "@graalvm_macos_x64//:native_image",
+        "@graalvm_windows_x64//:native_image",
+    ],
+    tags = ["manual"],
+)
+
+kt_jvm_library(
+    name = "native_image_test_lib",
+    testonly = True,
+    srcs = glob(["src/**/*.kt"]),
+    visibility = ["//:__pkg__"],
+    deps = [
+        "@rules_java//java/runfiles",
+    ],
+)

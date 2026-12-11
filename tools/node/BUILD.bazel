@@ -1,0 +1,137 @@
+load(":node.bzl", "node_file", "node_toolchain")
+
+package(default_visibility = ["//visibility:private"])
+
+# `$(rlocationpath //tools/node)` is the node executable and `$(rlocationpath //tools/node:npm_cli_js)` npm-cli.js of the
+# Node.js toolchain resolved for the platform. Both carry the whole distribution as runfiles: add them to `data`.
+node_file(
+    name = "node",
+    testonly = True,
+    file = "node",
+    visibility = ["//:__pkg__"],
+)
+
+node_file(
+    name = "npm_cli_js",
+    testonly = True,
+    file = "npm_cli_js",
+    visibility = ["//:__pkg__"],
+)
+
+# One Node.js toolchain per platform, registered in MODULE.bazel; only the archive of the resolved one is downloaded.
+# `manual` so that `bazel build //...` does not download the Node.js of every platform.
+toolchain_type(name = "toolchain_type")
+
+node_toolchain(
+    name = "node_linux_arm64",
+    testonly = True,
+    files = "@node_linux_arm64//:dist",
+    node = "@node_linux_arm64//:bin/node",
+    npm_cli_js = "@node_linux_arm64//:lib/node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_linux_arm64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":node_linux_arm64",
+    toolchain_type = ":toolchain_type",
+)
+
+node_toolchain(
+    name = "node_linux_x64",
+    testonly = True,
+    files = "@node_linux_x64//:dist",
+    node = "@node_linux_x64//:bin/node",
+    npm_cli_js = "@node_linux_x64//:lib/node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_linux_x64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":node_linux_x64",
+    toolchain_type = ":toolchain_type",
+)
+
+node_toolchain(
+    name = "node_macos_arm64",
+    testonly = True,
+    files = "@node_macos_arm64//:dist",
+    node = "@node_macos_arm64//:bin/node",
+    npm_cli_js = "@node_macos_arm64//:lib/node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_macos_arm64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":node_macos_arm64",
+    toolchain_type = ":toolchain_type",
+)
+
+node_toolchain(
+    name = "node_macos_x64",
+    testonly = True,
+    files = "@node_macos_x64//:dist",
+    node = "@node_macos_x64//:bin/node",
+    npm_cli_js = "@node_macos_x64//:lib/node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_macos_x64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":node_macos_x64",
+    toolchain_type = ":toolchain_type",
+)
+
+node_toolchain(
+    name = "node_windows_arm64",
+    testonly = True,
+    files = "@node_windows_arm64//:dist",
+    node = "@node_windows_arm64//:node.exe",
+    npm_cli_js = "@node_windows_arm64//:node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_windows_arm64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":node_windows_arm64",
+    toolchain_type = ":toolchain_type",
+)
+
+node_toolchain(
+    name = "node_windows_x64",
+    testonly = True,
+    files = "@node_windows_x64//:dist",
+    node = "@node_windows_x64//:node.exe",
+    npm_cli_js = "@node_windows_x64//:node_modules/npm/bin/npm-cli.js",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "node_windows_x64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":node_windows_x64",
+    toolchain_type = ":toolchain_type",
+)
