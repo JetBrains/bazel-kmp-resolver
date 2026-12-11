@@ -1,9 +1,10 @@
 # Instructions for AI agents
 
-- After changing Kotlin sources, run `./kotlin do format` before running the tests, committing, or reporting the work
-  done. Do not format or reflow Kotlin by hand instead, and do not configure another formatter.
+- After changing Kotlin sources or Starlark files (`BUILD.bazel`, `*.bzl`, `MODULE.bazel`), run `bazel run //tools/format`
+  before running the tests, committing, or reporting the work done. Do not format or reflow them by hand instead, and do
+  not configure another formatter. Fix the buildifier lint warnings it reports.
 - Commit the reformatting together with the change it belongs to, never as a separate "format" commit.
-- Run the tests with `./kotlin test`.
+- Run the tests with `bazel test //...`.
 
 ## Code style
 

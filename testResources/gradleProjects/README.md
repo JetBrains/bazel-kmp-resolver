@@ -3,9 +3,9 @@
 This directory contains test 'Gradle Projects' that can be used to compare the resolver against the
 Gradle resolution.
 
-Update the projects with `./kotlin do updateGradleGoldenData` from the repository root (runs the projects'
-Gradle wrapper, which requires a local Java installation and — since the 'kmp-popular' project has an
-Android target with `compileSdk = 37` — an Android SDK providing API level 37).
+Update the projects with `bazel run //tools/gradle-golden-data` from the repository root. It runs the pinned Gradle
+distribution Bazel downloads on Bazel's JDK and requires — since the 'kmp-popular' project has an Android target with
+`compileSdk = 37` — an Android SDK providing API level 37 (`ANDROID_HOME`).
 
 ## Golden Data
 

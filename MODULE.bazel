@@ -1,0 +1,109 @@
+module(name = "bazel_kmp_resolver")
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_kotlin", version = "2.4.21")
+bazel_dep(name = "rules_jvm_external", version = "7.2")
+bazel_dep(name = "contrib_rules_jvm", version = "0.35.0")
+
+# Starlark formatting and linting, part of `bazel run //tools/format`.
+bazel_dep(name = "buildifier_prebuilt", version = "10.3.0", dev_dependency = True)
+
+# Kotlin 2.4 language/api and JVM 21 bytecode. The JDK that compiles and runs it is the remote JDK 25 of .bazelrc:
+# the Amper libraries (async-processes 0.14.0, ...) are Java 25 class files.
+register_toolchains("//:kotlin_toolchain")
+
+# The versions mirror what the former Amper build resolved for the direct dependencies
+# (kotlin-test and the kotlinx-serialization runtime). Transitive versions are resolved by Coursier; kotlin-stdlib
+# and friends end up on 2.4.21, the version of rules_kotlin's bundled compiler.
+# A repository of our own (not the default `maven`) so that the lock file only holds what is listed here: other modules,
+# e.g. protobuf, contribute their artifacts to `maven` and would end up in our lock file otherwise.
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    name = "kmp_maven",
+    artifacts = [
+        # main
+        "com.github.ajalt.clikt:clikt-jvm:5.1.0",
+        "ch.qos.logback:logback-core:1.5.34",
+        "ch.qos.logback:logback-classic:1.5.34",
+        "org.slf4j:slf4j-api:2.0.20",
+        "org.jetbrains.amper:dependency-resolution:0.14.0",
+        "org.jetbrains.amper:gradle-module-metadata:0.14.0",
+        "org.jetbrains.amper:async-processes:0.14.0",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.4.21",
+        # Empty legacy shims. Amper's Kotlin BOM constraint lifts them above the 1.9.10 that xmlutil asks for.
+        "org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.4.10",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.10",
+        # test
+        "org.jetbrains.kotlin:kotlin-test:2.4.21",
+        "org.jetbrains.kotlin:kotlin-test-junit5:2.4.21",
+        "org.jetbrains.kotlin:kotlin-reflect:2.4.21",
+        "org.jetbrains.kotlin:kotlin-tooling-core:2.4.21",
+        "org.junit.jupiter:junit-jupiter-api:5.10.1",
+        "org.junit.jupiter:junit-jupiter-engine:5.10.1",
+        "org.junit.platform:junit-platform-launcher:1.10.1",
+        "org.junit.platform:junit-platform-reporting:1.10.1",
+        "org.opentest4j:opentest4j:1.3.0",
+    ],
+    fail_if_repin_required = True,
+    lock_file = "//:maven_install.json",
+    repositories = [
+        "https://repo1.maven.org/maven2",
+        "https://packages.jetbrains.team/maven/p/amper/amper",
+    ],
+    # Only the artifacts listed above can be depended on, not their transitive dependencies.
+    strict_visibility = True,
+)
+use_repo(maven, "kmp_maven")
+
+# Hermetic Node.js for the tests that resolve npm packages; see tools/node.
+node_distributions = use_extension("//tools/node:extensions.bzl", "node_distributions", dev_dependency = True)
+use_repo(
+    node_distributions,
+    "node_linux_arm64",
+    "node_linux_x64",
+    "node_macos_arm64",
+    "node_macos_x64",
+    "node_windows_arm64",
+    "node_windows_x64",
+)
+
+register_toolchains(
+    "//tools/node:all",
+    dev_dependency = True,
+)
+
+# ktfmt native binaries for `bazel run //tools/format`.
+ktfmt = use_extension("//tools/format:extensions.bzl", "ktfmt", dev_dependency = True)
+use_repo(ktfmt, "ktfmt_linux_x64", "ktfmt_macos_arm64", "ktfmt_windows_x64")
+
+register_toolchains(
+    "//tools/format:all",
+    dev_dependency = True,
+)
+
+# Gradle for `bazel run //tools/gradle-golden-data`.
+gradle = use_extension("//tools/gradle-golden-data:extensions.bzl", "gradle", dev_dependency = True)
+use_repo(gradle, "gradle")
+
+# GraalVM distributions for building the native image; see tools/native-image.
+graalvm = use_extension("//tools/native-image:extensions.bzl", "graalvm")
+use_repo(
+    graalvm,
+    "graalvm_linux_arm64",
+    "graalvm_linux_x64",
+    "graalvm_macos_arm64",
+    "graalvm_macos_x64",
+    "graalvm_windows_x64",
+)
+
+register_toolchains("//tools/native-image:all")
+
+# The fingerprint of the host C toolchain the native image is linked with.
+host_cc = use_extension("//tools/native-image:host_cc.bzl", "host_cc")
+use_repo(host_cc, "host_cc")

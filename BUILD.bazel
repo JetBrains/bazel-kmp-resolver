@@ -1,0 +1,204 @@
+load("@rules_java//java:java_binary.bzl", "java_binary")
+load("@rules_java//java:java_test.bzl", "java_test")
+load("@rules_kotlin//kotlin:core.bzl", "define_kt_toolchain", "kt_compiler_plugin")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+load("//tools/native-image:native_image.bzl", "native_image")
+load("//tools/test:resolver_test.bzl", "check_resolver_tests", "resolver_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# Registered in MODULE.bazel.
+define_kt_toolchain(
+    name = "kotlin_toolchain",
+    api_version = "2.4",
+    jvm_target = "21",
+    language_version = "2.4",
+)
+
+# kotlinx.serialization compiler plugin (`@Serializable`), the bundled jar of rules_kotlin's Kotlin 2.4.21 distribution.
+kt_compiler_plugin(
+    name = "serialization_plugin",
+    id = "org.jetbrains.kotlinx.serialization",
+    deps = ["@rules_kotlin//kotlin/compiler:kotlinx-serialization-compiler-plugin"],
+)
+
+kt_jvm_library(
+    name = "resolver_lib",
+    srcs = glob(["src/**/*.kt"]),
+    plugins = [":serialization_plugin"],
+    # Keep `META-INF/native-image/...` and `logback.xml` at the root of the jar.
+    resource_strip_prefix = "resources",
+    resources = glob(["resources/**"]),
+    deps = [
+        "@kmp_maven//:ch_qos_logback_logback_classic",
+        "@kmp_maven//:ch_qos_logback_logback_core",
+        "@kmp_maven//:com_github_ajalt_clikt_clikt_jvm",
+        "@kmp_maven//:org_jetbrains_amper_async_processes",
+        "@kmp_maven//:org_jetbrains_amper_dependency_resolution",
+        "@kmp_maven//:org_jetbrains_amper_gradle_module_metadata",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_core",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json",
+        "@kmp_maven//:org_slf4j_slf4j_api",
+    ],
+)
+
+java_binary(
+    name = "bazel-kmp-resolver",
+    main_class = "org.jetbrains.kmp.resolver.MainKt",
+    visibility = ["//visibility:public"],
+    runtime_deps = [":resolver_lib"],
+)
+
+# What the tests share: the helpers and the test resources read from the classpath (`TestResourceReader`). The test
+# classes (`*Test.kt`) each have their own `resolver_test` below, so that changing one does not rerun the others.
+kt_jvm_library(
+    name = "resolver_test_support",
+    testonly = True,
+    srcs = glob(
+        ["test/**/*.kt"],
+        exclude = ["test/**/*Test.kt"],
+    ),
+    # The helpers use `internal` declarations of the main sources (one Kotlin module).
+    associates = [":resolver_lib"],
+    resource_strip_prefix = "testResources",
+    resources = [
+        "testResources/credentials.json",
+        "testResources/npm-package-lock.json",
+    ] + glob(["testResources/resolver-manifests/**"]),
+    deps = [
+        "@kmp_maven//:org_jetbrains_amper_async_processes",
+        "@kmp_maven//:org_jetbrains_amper_dependency_resolution",
+        "@kmp_maven//:org_jetbrains_amper_gradle_module_metadata",
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_test",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_core",
+        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json",
+        "@kmp_maven//:org_opentest4j_opentest4j",
+        "@rules_java//java/runfiles",
+    ],
+)
+
+# The GraalVM native image of the resolver for the host, `bazel build //:native_image`. Takes minutes and several GB of
+# RAM, hence `manual`: it is not part of `bazel build //...`.
+native_image(
+    name = "native_image",
+    binary_name = "bazel-kmp-resolver",
+    jar = ":bazel-kmp-resolver_deploy.jar",
+    main_class = "org.jetbrains.kmp.resolver.MainKt",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+# Runs the native image against Maven Central and compares the manifest to the golden file.
+# `bazel test //:native_image_test`; `bazel run //:native_image_test` offers to update the golden file.
+java_test(
+    name = "native_image_test",
+    timeout = "long",
+    args = [
+        "--binary=$(rlocationpath :native_image)",
+        "--node=$(rlocationpath //tools/node:node)",
+        "--npm-cli-js=$(rlocationpath //tools/node:npm_cli_js)",
+        "--golden=$(rlocationpath testResources/manifest-coroutines_ios_wasmjs_jvm.json)",
+    ],
+    data = [
+        "testResources/manifest-coroutines_ios_wasmjs_jvm.json",
+        ":native_image",
+        "//tools/node",
+        "//tools/node:npm_cli_js",
+    ],
+    main_class = "org.jetbrains.kmp.resolver.nativeimagetest.MainKt",
+    tags = [
+        "manual",
+        "requires-network",
+    ],
+    use_testrunner = False,
+    runtime_deps = ["//tools/native-image:native_image_test_lib"],
+)
+
+# One test target per test class: `bazel test //:CliNameTest`, `--test_filter=method` or `Class#method` for one test.
+# These resolve against the live Maven repositories (and, for the wasmJs platform, npm).
+resolver_test(
+    name = "MultiplatformResolverCacheTest",
+    network = True,
+    node = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverGradleGoldenDataTest",
+    data = glob(["testResources/gradleProjects/golden-data/**"]),
+    network = True,
+    node = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverPlatformFilteringTest",
+    network = True,
+    node = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverPlatformTest",
+    network = True,
+    node = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverRegressionTest",
+    network = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverSharingTest",
+    network = True,
+)
+
+resolver_test(
+    name = "MultiplatformResolverSubstitutionTest",
+    network = True,
+    node = True,
+)
+
+# The remaining tests are hermetic: on Linux the sandbox denies them the network (see .bazelrc).
+resolver_test(
+    name = "NpmResolverTest",
+    node = True,
+)
+
+resolver_test(name = "ArtifactUrlResolverTest")
+
+resolver_test(
+    name = "CliNameTest",
+    data = ["testResources/cliName.json"],
+)
+
+resolver_test(name = "CredentialHelperResolutionTest")
+
+resolver_test(name = "MultiplatformLibraryArtifactIntegrityTest")
+
+resolver_test(name = "MultiplatformLibraryArtifactSerializationTest")
+
+resolver_test(name = "MultiplatformLibraryArtifactTest")
+
+resolver_test(
+    name = "CredentialHelperCredentialsTest",
+    src = "test/org/jetbrains/kmp/resolver/auth/CredentialHelperCredentialsTest.kt",
+)
+
+resolver_test(
+    name = "CredentialHelperOptionTest",
+    src = "test/org/jetbrains/kmp/resolver/auth/CredentialHelperOptionTest.kt",
+)
+
+resolver_test(
+    name = "RepositoryCredentialsTest",
+    src = "test/org/jetbrains/kmp/resolver/auth/RepositoryCredentialsTest.kt",
+)
+
+resolver_test(
+    name = "AuthenticatingHttpClientTest",
+    src = "test/org/jetbrains/kmp/resolver/http/AuthenticatingHttpClientTest.kt",
+)
+
+# A `*Test.kt` without a `resolver_test` above would never run: fail the build instead.
+check_resolver_tests(glob(["test/**/*Test.kt"]))

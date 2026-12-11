@@ -1,5 +1,6 @@
 package org.jetbrains.kmp.resolver
 
+import com.google.devtools.build.runfiles.Runfiles
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,10 +22,22 @@ object TestResourceReader {
     }
 }
 
+/**
+ * The file or directory [path] of `testResources`, resolved through the Bazel runfiles: the test
+ * target has to list it in its `data`.
+ */
+internal fun testResourceFile(path: String): Path {
+    val rlocationPath = "_main/testResources/$path"
+    val resolved =
+        Runfiles.preload().unmapped().rlocation(rlocationPath)
+            ?: error("$rlocationPath cannot be resolved through the runfiles")
+    return Path.of(resolved)
+}
+
 // TODO: would be nice to mock Maven repositories to avoid real HTTP calls
 /**
  * Runs [block] with a [MultiplatformResolver] wired to the hermetic [NodeDistribution] provisioned
- * by the `node` build plugin, so the tests never depend on a node/npm installation of the host, and
+ * by Bazel (`//tools/node`), so the tests never depend on a node/npm installation of the host, and
  * to an authenticating HTTP client closed once [block] returns.
  */
 internal suspend fun <T> testMultiplatformResolver(
@@ -101,22 +114,72 @@ internal fun assertUsingManifest(
  * Thrown when the actual content does not match the expected content of [expectedFile].
  *
  * Both comparison values are file-backed because the test runner only emits IDE file-diff metadata
- * when both values are [FileInfo]s. The actual content is saved under `build/test-diffs`; the
+ * when both values are [FileInfo]s. The actual content is saved to a new file in the undeclared
+ * test outputs directory of Bazel (`TEST_UNDECLARED_OUTPUTS_DIR`, left in
+ * `bazel-testlogs/<target>/test.outputs/`), or under `build/test-diffs` when not run by Bazel; the
  * expected file is never modified.
+ *
+ * The message names the expected file relative to the working directory (the runfiles root under
+ * Bazel, so e.g. `testResources/cliName.json`), the saved actual file and the first differing
+ * lines, which is what shows up on the console.
  */
-class FileComparisonFailure(
+class FileComparisonFailure
+private constructor(
     expectedFile: Path,
     expected: String,
     actual: String,
+    actualInfo: FileInfo,
 ) :
     AssertionFailedError(
-        "Actual content differs from '${expectedFile.absolute()}'",
+        message(expectedFile, expected, actual, actualInfo.path),
         PresentableFileInfo(expectedFile.absolute().toString(), expected),
-        actualFileInfo(actual),
-    )
+        actualInfo,
+    ) {
+    constructor(
+        expectedFile: Path,
+        expected: String,
+        actual: String,
+    ) : this(expectedFile, expected, actual, actualFileInfo(actual))
+
+    private companion object {
+        fun message(expectedFile: Path, expected: String, actual: String, actualPath: String) =
+            listOf(
+                    "Actual content differs from '${expectedFile.workingDirectoryRelative()}'",
+                    "Actual content saved to '$actualPath'",
+                    "First differences (- expected, + actual):",
+                    firstDifferences(expected, actual),
+                )
+                .joinToString("\n")
+
+        fun Path.workingDirectoryRelative(): Path {
+            val workingDirectory = Path.of("").absolute()
+            return when {
+                absolute().startsWith(workingDirectory) -> workingDirectory.relativize(absolute())
+                else -> this
+            }
+        }
+
+        fun firstDifferences(expected: String, actual: String, limit: Int = 5): String {
+            val expectedLines = expected.lines()
+            val actualLines = actual.lines()
+            return (0 until maxOf(expectedLines.size, actualLines.size))
+                .filter { expectedLines.getOrNull(it) != actualLines.getOrNull(it) }
+                .take(limit)
+                .joinToString("\n") { index ->
+                    val line = index + 1
+                    listOfNotNull(
+                            expectedLines.getOrNull(index)?.let { "$line: - $it" },
+                            actualLines.getOrNull(index)?.let { "$line: + $it" },
+                        )
+                        .joinToString("\n")
+                }
+        }
+    }
+}
 
 private fun actualFileInfo(text: String): FileInfo {
-    val directory = Path.of("build/test-diffs").absolute()
+    val directory =
+        Path.of(System.getenv("TEST_UNDECLARED_OUTPUTS_DIR") ?: "build/test-diffs").absolute()
     Files.createDirectories(directory)
     val path = Files.createTempFile(directory, "actual-", ".txt")
     Files.writeString(path, text, Charsets.UTF_8)

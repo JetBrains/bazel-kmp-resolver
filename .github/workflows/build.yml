@@ -10,47 +10,105 @@ on:
 permissions:
   contents: read
 
+env:
+  # Caches are only saved by pushes to main: GitHub scopes a cache to the branch that saved it, and pull requests (and
+  # release tags) can read main's caches but not each other's. Saving on every pull request would fill the repository's
+  # 10 GB cache storage with caches nobody else can use and evict main's.
+  SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+# Every job provisions Bazelisk with bazel-contrib/setup-bazel (the version in .bazelversion) and writes the cache flags
+# and `--config=ci` (see .bazelrc: fail on a stale MODULE.bazel.lock, CI log output) into the gitignored user.bazelrc,
+# so that every `bazel` invocation of a job uses them and the same repository cache. The caches live in the workspace
+# (relative `path` strings are identical on every OS, which actions/cache needs for a cross-OS cache version) and only
+# hold download archives: the extracted repo contents cache is disabled, it is several times the size of the archives.
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-      - name: Restore or save Node.js distribution cache
-        uses: actions/cache@v6
+      - name: Set up Bazelisk
+        uses: bazel-contrib/setup-bazel@0.19.2
         with:
-          path: build/node
-          key: node-${{ hashFiles('module.yaml') }}
-      - name: Restore or save download cache (ktfmt)
-        uses: actions/cache@v6
+          bazelisk-cache: true
+          cache-save: ${{ env.SAVE_CACHES }}
+      - name: Restore Bazel repository cache (Maven artifacts, Node.js, ktfmt)
+        id: repository-cache
+        uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/format-cache/downloads
-          key: format-${{ hashFiles('module.yaml') }}
-      - name: Check formatting
-        env:
-          BAZEL_KMP_RESOLVER_CACHE_DIR: ${{ runner.temp }}/format-cache
+          path: .bazel-repository-cache
+          key: bazel-repository-test-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'maven_install.json', 'tools/**/extensions.bzl') }}
+          restore-keys: bazel-repository-test-
+      - name: Configure Bazel
+        shell: bash
         run: |
-          ./kotlin do format
-          git diff --exit-code
+          {
+            echo "common --repository_cache=$GITHUB_WORKSPACE/.bazel-repository-cache"
+            echo "common --repo_contents_cache="
+            echo "common --config=ci"
+          } > user.bazelrc
+      - name: Check formatting
+        run: bazel run //tools/format -- --check
       - name: Run tests
-        run: ./kotlin test
+        run: bazel test //...
+      - name: Save Bazel repository cache
+        if: env.SAVE_CACHES == 'true' && steps.repository-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .bazel-repository-cache
+          key: ${{ steps.repository-cache.outputs.cache-primary-key }}
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs
+          path: |
+            bazel-testlogs/**/test.xml
+            bazel-testlogs/**/test.outputs/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   graalvm-native-image-cache:
     runs-on: ubuntu-24.04
+    outputs:
+      # Computed once here: hashFiles differs between operating systems for the same file (CRLF checkouts on Windows).
+      key: ${{ steps.key.outputs.key }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-      - name: Restore or save GraalVM archive cache
-        uses: actions/cache@v6
+      - name: Compute the cache key
+        id: key
+        run: echo "key=graalvm-native-image-${{ hashFiles('tools/native-image/extensions.bzl') }}" >> "$GITHUB_OUTPUT"
+      - name: Set up Bazelisk
+        uses: bazel-contrib/setup-bazel@0.19.2
         with:
-          path: ${{ runner.temp }}/graalvm-native-image-cache/downloads
-          key: graalvm-native-image-${{ hashFiles('module.yaml') }}
+          bazelisk-cache: true
+          cache-save: ${{ env.SAVE_CACHES }}
+      - name: Restore GraalVM archive cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .graalvm-repository-cache
+          key: ${{ steps.key.outputs.key }}
           enableCrossOsArchive: true
       - name: Download GraalVM archives
-        env:
-          BAZEL_KMP_RESOLVER_CACHE_DIR: ${{ runner.temp }}/graalvm-native-image-cache
+        if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
-        run: ./kotlin do cacheGraalVmArchives
+        run: |
+          {
+            echo "common --repository_cache=$GITHUB_WORKSPACE/.graalvm-repository-cache"
+            echo "common --repo_contents_cache="
+            echo "common --config=ci"
+          } > user.bazelrc
+          bazel fetch //tools/native-image:all_graalvm_archives
+      - name: Save GraalVM archive cache
+        # On a pull request without a cache on main, the native-image jobs download the archive they need themselves.
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .graalvm-repository-cache
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
 
   native-image:
     needs:
@@ -76,29 +134,61 @@ jobs:
             runner: windows-2025
             executable_extension: ".exe"
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+      - name: Set up Bazelisk
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          cache-save: ${{ env.SAVE_CACHES }}
       - name: Restore GraalVM archive cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/graalvm-native-image-cache/downloads
-          key: graalvm-native-image-${{ hashFiles('module.yaml') }}
+          path: .graalvm-repository-cache
+          key: ${{ needs.graalvm-native-image-cache.outputs.key }}
           enableCrossOsArchive: true
+      - name: Set up the MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure Bazel
+        run: |
+          # `pwd -W` is the Windows form of the path under Git Bash, which Bazel understands; plain `pwd` elsewhere.
+          workspace="$(pwd -W 2>/dev/null || pwd)"
+          {
+            echo "common --repository_cache=$workspace/.graalvm-repository-cache"
+            echo "common --repo_contents_cache="
+            echo "common --config=ci"
+          } > user.bazelrc
+          # A short output root keeps the paths below Windows' MAX_PATH.
+          if [ "$RUNNER_OS" = Windows ]; then echo "startup --output_user_root=C:/_b" >> user.bazelrc; fi
       - name: Build native image
-        env:
-          BAZEL_KMP_RESOLVER_CACHE_DIR: ${{ runner.temp }}/graalvm-native-image-cache
-        shell: bash
-        run: ./kotlin do buildNativeImage
+        run: bazel build //:native_image
       - name: Test native binary
-        env:
-          BAZEL_KMP_RESOLVER_CACHE_DIR: ${{ runner.temp }}/graalvm-native-image-cache
-        shell: bash
-        run: ./kotlin do testNativeImage
+        run: bazel test //:native_image_test
+      - name: Copy the native binary out of bazel-bin
+        # bazel-bin is a symlink (a junction on Windows), which upload-artifact does not reliably follow.
+        run: |
+          mkdir -p dist
+          cp "$(bazel cquery --output=files //:native_image)" dist/
+          ls -l dist
       - name: Upload native binary artifact
         uses: actions/upload-artifact@v7
         with:
           name: bazel-kmp-resolver-${{ matrix.platform }}
-          path: build/native-image/bazel-kmp-resolver-${{ matrix.platform }}${{ matrix.executable_extension }}
+          path: dist/bazel-kmp-resolver-${{ matrix.platform }}${{ matrix.executable_extension }}
           if-no-files-found: error
+          retention-days: 7
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-image-test-logs-${{ matrix.platform }}
+          path: |
+            bazel-testlogs/**/test.xml
+            bazel-testlogs/**/test.outputs/**
+          if-no-files-found: ignore
           retention-days: 7

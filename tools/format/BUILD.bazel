@@ -1,0 +1,87 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_binary")
+load(":buildifier.bzl", "buildifier_executable")
+load(":ktfmt.bzl", "ktfmt_executable", "ktfmt_toolchain")
+
+package(default_visibility = ["//visibility:private"])
+
+# ktfmt publishes a native binary for linux-x64, macos-arm64 and windows-x64 only: one toolchain each, registered in
+# MODULE.bazel and resolved for the platform `format` runs on. Elsewhere `format` fails with "No matching toolchains".
+# `manual` so that `bazel build //...` does not download the binaries of all platforms.
+toolchain_type(name = "ktfmt_toolchain_type")
+
+ktfmt_toolchain(
+    name = "ktfmt_linux_x64",
+    ktfmt = "@ktfmt_linux_x64//:binary",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "ktfmt_linux_x64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":ktfmt_linux_x64",
+    toolchain_type = ":ktfmt_toolchain_type",
+)
+
+ktfmt_toolchain(
+    name = "ktfmt_macos_arm64",
+    ktfmt = "@ktfmt_macos_arm64//:binary",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "ktfmt_macos_arm64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":ktfmt_macos_arm64",
+    toolchain_type = ":ktfmt_toolchain_type",
+)
+
+ktfmt_toolchain(
+    name = "ktfmt_windows_x64",
+    ktfmt = "@ktfmt_windows_x64//:binary",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "ktfmt_windows_x64_toolchain",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":ktfmt_windows_x64",
+    toolchain_type = ":ktfmt_toolchain_type",
+)
+
+# The ktfmt binary of the resolved toolchain.
+ktfmt_executable(
+    name = "ktfmt",
+    tags = ["manual"],
+)
+
+buildifier_executable(
+    name = "buildifier",
+    tags = ["manual"],
+)
+
+# `bazel run //tools/format` formats the Kotlin (ktfmt) and Starlark (buildifier) sources in place;
+# `bazel run //tools/format -- --check` only reports. `manual` so that `bazel build //...` downloads neither tool.
+kt_jvm_binary(
+    name = "format",
+    srcs = glob(["src/**/*.kt"]),
+    data = [
+        ":buildifier",
+        ":ktfmt",
+    ],
+    env = {
+        "BUILDIFIER_RLOCATIONPATH": "$(rlocationpath :buildifier)",
+        "KTFMT_RLOCATIONPATH": "$(rlocationpath :ktfmt)",
+    },
+    main_class = "org.jetbrains.kmp.resolver.format.MainKt",
+    tags = ["manual"],
+    deps = ["@rules_java//java/runfiles"],
+)

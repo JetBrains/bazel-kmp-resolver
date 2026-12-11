@@ -1,0 +1,38 @@
+# Java 21 bytecode, but a JDK 25 runtime: the Amper libraries (async-processes, ...) are class file version 69. Both come
+# from Bazel-managed remote JDKs, independent of whatever JDK is installed on the host.
+build --java_language_version=21
+build --java_runtime_version=remotejdk_25
+build --tool_java_language_version=21
+build --tool_java_runtime_version=remotejdk_21
+
+# Windows: real symlinks and a runfiles directory tree (needs Developer Mode or admin; harmless elsewhere).
+startup --windows_enable_symlinks
+build --enable_runfiles
+
+# Windows: the GraalVM native image needs the MSVC environment (cl.exe, link.exe and the include/lib paths), which Bazel
+# actions only get when forwarded. Run from a Developer prompt (or after vcvars64.bat); harmless when the variables are unset.
+common --enable_platform_specific_config
+# Note: PATH becomes part of every action key on Windows, so switching between an MSVC Developer prompt and a plain
+# shell invalidates the cached actions.
+build:windows --action_env=INCLUDE
+build:windows --action_env=LIB
+build:windows --action_env=LIBPATH
+build:windows --action_env=PATH
+
+# Show test output for failed tests, which is what one wants on the console and in CI logs.
+test --test_output=errors
+
+# No network for sandboxed actions and tests unless tagged `requires-network`, so that the untagged tests are hermetic
+# for real (enforced in the CI test job). Linux only: the linux-sandbox keeps a loopback device, which the local HTTP
+# servers of the hermetic tests bind to, while the macOS sandbox without network denies binding even to loopback.
+build:linux --sandbox_default_allow_network=false
+
+# CI (enabled by the user.bazelrc the workflow writes): fail instead of updating a stale MODULE.bazel.lock, and logs
+# without progress bar redraws but with colours and timestamps.
+common:ci --lockfile_mode=error
+common:ci --color=yes
+common:ci --curses=no
+common:ci --show_timestamps
+
+# Machine-local overrides, e.g. `build --credential_helper=...`. Not checked in.
+try-import %workspace%/user.bazelrc
