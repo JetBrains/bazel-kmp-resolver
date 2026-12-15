@@ -11,7 +11,8 @@ fi
 
 # Bazel is provided by Bazelisk, which resolves the version pinned in .bazelversion.
 if ! command -v bazel >/dev/null 2>&1; then
-  bazelisk_version=v1.31.0
+  # Update both Linux checksums when bumping .bazeliskversion.
+  bazelisk_version="v$(<.bazeliskversion)"
   case "$(uname -m)" in
     x86_64 | amd64)
       bazelisk_arch=amd64

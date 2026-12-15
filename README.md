@@ -39,9 +39,9 @@ as in Bazel.
 
 ## Building
 
-The project is built with [Bazel](https://bazel.build) (the version in `.bazelversion`; use
-[Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`). JDKs, Node.js, ktfmt and GraalVM are downloaded by Bazel,
-only a C toolchain is needed for the native image.
+Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Use the version in `.bazeliskversion` to
+match CI and the cloud installer. Bazelisk reads `.bazelversion` to select [Bazel](https://bazel.build).
+Bazel downloads the JDKs, Node.js, ktfmt and GraalVM. Building the native image also requires a C toolchain.
 
 ```shell
 bazel build //...

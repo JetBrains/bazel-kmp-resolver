@@ -16,7 +16,7 @@ env:
   # 10 GB cache storage with caches nobody else can use and evict main's.
   SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-# Every job provisions Bazelisk with bazel-contrib/setup-bazel (the version in .bazelversion) and writes the cache flags
+# Every job provisions Bazelisk with bazel-contrib/setup-bazel (the version in .bazeliskversion) and writes the cache flags
 # and `--config=ci` (see .bazelrc: fail on a stale MODULE.bazel.lock, CI log output) into the gitignored user.bazelrc,
 # so that every `bazel` invocation of a job uses them and the same repository cache. The caches live in the workspace
 # (relative `path` strings are identical on every OS, which actions/cache needs for a cross-OS cache version) and only
@@ -27,9 +27,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-      - name: Set up Bazelisk
+      - &bazelisk-version
+        name: Read pinned Bazelisk version
+        id: bazelisk
+        shell: bash
+        run: echo "version=$(tr -d '\r\n' < .bazeliskversion)" >> "$GITHUB_OUTPUT"
+      - &setup-bazel
+        name: Set up Bazelisk
         uses: bazel-contrib/setup-bazel@0.19.2
         with:
+          bazelisk-version: ${{ steps.bazelisk.outputs.version }}
           bazelisk-cache: true
           cache-save: ${{ env.SAVE_CACHES }}
       - name: Restore Bazel repository cache (Maven artifacts, Node.js, ktfmt)
@@ -79,11 +86,8 @@ jobs:
       - name: Compute the cache key
         id: key
         run: echo "key=graalvm-native-image-${{ hashFiles('tools/native-image/extensions.bzl') }}" >> "$GITHUB_OUTPUT"
-      - name: Set up Bazelisk
-        uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          cache-save: ${{ env.SAVE_CACHES }}
+      - *bazelisk-version
+      - *setup-bazel
       - name: Restore GraalVM archive cache
         id: cache
         uses: actions/cache/restore@v6
@@ -140,11 +144,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-      - name: Set up Bazelisk
-        uses: bazel-contrib/setup-bazel@0.19.2
-        with:
-          bazelisk-cache: true
-          cache-save: ${{ env.SAVE_CACHES }}
+      - *bazelisk-version
+      - *setup-bazel
       - name: Restore GraalVM archive cache
         uses: actions/cache/restore@v6
         with:
