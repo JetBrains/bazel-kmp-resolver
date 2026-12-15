@@ -1,5 +1,4 @@
 .bazel-repository-cache
-.graalvm-repository-cache
 dist
 .idea
 .kotlin

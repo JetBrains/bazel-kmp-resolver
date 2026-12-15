@@ -27,12 +27,5 @@ test --test_output=errors
 # servers of the hermetic tests bind to, while the macOS sandbox without network denies binding even to loopback.
 build:linux --sandbox_default_allow_network=false
 
-# CI (enabled by the user.bazelrc the workflow writes): fail instead of updating a stale MODULE.bazel.lock, and logs
-# without progress bar redraws but with colours and timestamps.
-common:ci --lockfile_mode=error
-common:ci --color=yes
-common:ci --curses=no
-common:ci --show_timestamps
-
 # Machine-local overrides, e.g. `build --credential_helper=...`. Not checked in.
 try-import %workspace%/user.bazelrc

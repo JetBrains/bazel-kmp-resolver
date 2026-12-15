@@ -36,7 +36,6 @@ user.bazelrc
 
 /dist/
 /.bazel-repository-cache/
-/.graalvm-repository-cache/
 
 # The manifest of a resolver run in the workspace root; write it to build/ instead (see README.md).
 /manifest.json

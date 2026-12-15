@@ -16,11 +16,8 @@ env:
   # 10 GB cache storage with caches nobody else can use and evict main's.
   SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-# Every job provisions Bazelisk with bazel-contrib/setup-bazel (the version in .bazeliskversion) and writes the cache flags
-# and `--config=ci` (see .bazelrc: fail on a stale MODULE.bazel.lock, CI log output) into the gitignored user.bazelrc,
-# so that every `bazel` invocation of a job uses them and the same repository cache. The caches live in the workspace
-# (relative `path` strings are identical on every OS, which actions/cache needs for a cross-OS cache version) and only
-# hold download archives: the extracted repo contents cache is disabled, it is several times the size of the archives.
+# Each job uses the workspace-relative cache in ci.bazelrc. The keys separate the test dependencies
+# from the GraalVM archives, whose cache path must match across operating systems.
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -38,6 +35,7 @@ jobs:
         with:
           bazelisk-version: ${{ steps.bazelisk.outputs.version }}
           bazelisk-cache: true
+          bazelrc: import %workspace%/ci.bazelrc
           cache-save: ${{ env.SAVE_CACHES }}
       - name: Restore Bazel repository cache (Maven artifacts, Node.js, ktfmt)
         id: repository-cache
@@ -46,14 +44,6 @@ jobs:
           path: .bazel-repository-cache
           key: bazel-repository-test-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'maven_install.json', 'tools/**/extensions.bzl') }}
           restore-keys: bazel-repository-test-
-      - name: Configure Bazel
-        shell: bash
-        run: |
-          {
-            echo "common --repository_cache=$GITHUB_WORKSPACE/.bazel-repository-cache"
-            echo "common --repo_contents_cache="
-            echo "common --config=ci"
-          } > user.bazelrc
       - name: Check formatting
         run: bazel run //tools/format -- --check
       - name: Run tests
@@ -92,25 +82,18 @@ jobs:
         id: cache
         uses: actions/cache/restore@v6
         with:
-          path: .graalvm-repository-cache
+          path: .bazel-repository-cache
           key: ${{ steps.key.outputs.key }}
           enableCrossOsArchive: true
       - name: Download GraalVM archives
         if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          {
-            echo "common --repository_cache=$GITHUB_WORKSPACE/.graalvm-repository-cache"
-            echo "common --repo_contents_cache="
-            echo "common --config=ci"
-          } > user.bazelrc
-          bazel fetch //tools/native-image:all_graalvm_archives
+        run: bazel fetch //tools/native-image:all_graalvm_archives
       - name: Save GraalVM archive cache
         # On a pull request without a cache on main, the native-image jobs download the archive they need themselves.
         if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: .graalvm-repository-cache
+          path: .bazel-repository-cache
           key: ${{ steps.key.outputs.key }}
           enableCrossOsArchive: true
 
@@ -149,23 +132,12 @@ jobs:
       - name: Restore GraalVM archive cache
         uses: actions/cache/restore@v6
         with:
-          path: .graalvm-repository-cache
+          path: .bazel-repository-cache
           key: ${{ needs.graalvm-native-image-cache.outputs.key }}
           enableCrossOsArchive: true
       - name: Set up the MSVC environment (Windows)
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
-      - name: Configure Bazel
-        run: |
-          # `pwd -W` is the Windows form of the path under Git Bash, which Bazel understands; plain `pwd` elsewhere.
-          workspace="$(pwd -W 2>/dev/null || pwd)"
-          {
-            echo "common --repository_cache=$workspace/.graalvm-repository-cache"
-            echo "common --repo_contents_cache="
-            echo "common --config=ci"
-          } > user.bazelrc
-          # A short output root keeps the paths below Windows' MAX_PATH.
-          if [ "$RUNNER_OS" = Windows ]; then echo "startup --output_user_root=C:/_b" >> user.bazelrc; fi
       - name: Build native image
         run: bazel build //:native_image
       - name: Test native binary
