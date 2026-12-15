@@ -49,13 +49,13 @@ bazel build //...
 
 ## Formatting
 
-Kotlin is formatted with ktfmt (kotlinlang style) and the Starlark files (`BUILD.bazel`, `*.bzl`, `MODULE.bazel`) with
-buildifier, which also fixes or reports its lint warnings. ktfmt publishes a native binary for linux-x64, macos-arm64
-and windows-x64 only; on other platforms the command fails with "No matching toolchains found".
+The formatter runs ktfmt (kotlinlang style) on Kotlin sources and Buildifier on Starlark files
+(`BUILD.bazel`, `*.bzl`, `MODULE.bazel`). It fixes lint warnings where possible and reports the rest.
+The native ktfmt binary is available on linux-x64, macos-arm64 and windows-x64.
 
 ```shell
 bazel run //tools/format            # format the sources in place
-bazel run //tools/format -- --check # fail if a file is not formatted or has a lint warning
+bazel run //tools/format -- --check # fail on formatting issues or lint warnings
 ```
 
 ## Tests
@@ -63,7 +63,7 @@ bazel run //tools/format -- --check # fail if a file is not formatted or has a l
 ```shell
 bazel test //...                              # all tests, one Bazel target per test class
 bazel test //:CliNameTest                     # a single test class
-bazel test //:CliNameTest --test_filter='cliName is unique'  # the test methods whose name contains the text
+bazel test //:CliNameTest --test_filter='CliNameTest#cliName is unique'  # a single test method
 ```
 
 `--test_filter` is matched against `<fully qualified class>#<method>` (see `PatternFilter` of contrib_rules_jvm):
@@ -77,13 +77,14 @@ bazel test //:CliNameTest --test_filter='cliName is unique'  # the test methods 
 
 A filter that matches no test passes with an empty report.
 
-Every test class (`*Test.kt`) needs its own `resolver_test(name = "<class name>")` in `BUILD.bazel`; the build fails
-if one is missing. Helpers shared by the tests go into files not named `*Test.kt`.
+Bazel compiles the tests together and creates one target for each `test/**/*Test.kt` file. Match the file name
+to the class name and the directory to its package. For example, `test/org/jetbrains/kmp/resolver/CliNameTest.kt`
+becomes `//:CliNameTest`. Give each test class a unique name and keep helpers in files without the `Test.kt` suffix.
 
 When a golden-data comparison fails, the diff files are written to `bazel-testlogs/<target>/test.outputs/`.
 
-Some tests use the network (`requires-network`) and Node.js, which Bazel downloads. On Linux the sandbox denies the
-other tests the network (loopback excepted).
+In `BUILD.bazel`, list tests that contact external repositories in `_NETWORK_TESTS` and tests that need Bazel's
+Node.js distribution in `_NODE_TESTS`. The Linux sandbox limits tests without the `requires-network` tag to loopback.
 
 ## Native image
 
@@ -99,12 +100,11 @@ It needs the host C toolchain (Xcode command line tools, gcc and zlib headers, o
 be built from a Developer prompt (or any shell with the MSVC environment, e.g. after `vcvars64.bat`): `.bazelrc` forwards
 `INCLUDE`, `LIB`, `LIBPATH` and `PATH` to the build actions.
 
-Bazel does not track the C toolchain itself, only a fingerprint of the compiler, the linker and (on macOS and Windows)
-the SDK: the image is rebuilt when one of those is upgraded. Other system libraries and headers (libc, zlib) are not
-checked, so run `bazel clean` after upgrading them. The image is never stored in a remote or disk cache.
+Bazel builds the image locally and keeps it out of the disk and remote caches. Run `bazel clean` after changing
+the host compiler, linker, SDK or system libraries, since Bazel cannot detect those changes.
 
-To share the GraalVM downloads
-between machines or CI jobs, fetch all archives into a repository cache and pass it to later builds:
+To share the GraalVM downloads between machines or CI jobs, fetch all archives into a repository cache and pass
+it to later builds:
 
 ```shell
 bazel fetch //tools/native-image:all_graalvm_archives --repository_cache=/path/to/cache
@@ -113,8 +113,9 @@ bazel build //:native_image --repository_cache=/path/to/cache
 
 ## Gradle golden data
 
-To re-resolve the Gradle test projects in `testResources/gradleProjects` with the Gradle distribution Bazel downloads
-(needs an Android SDK), run:
+The resolver tests compare their results with checked-in snapshots from the [Gradle test projects](testResources/gradleProjects).
+Only regenerating those snapshots requires Gradle. Bazel downloads the pinned Gradle distribution and JDK.
+With Android SDK platform 37 installed, run the following command to refresh the snapshots.
 
 ```shell
 bazel run //tools/gradle-golden-data

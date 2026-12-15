@@ -1,5 +1,6 @@
 package org.jetbrains.kmp.resolver
 
+import kotlin.io.path.Path
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
@@ -11,7 +12,7 @@ class CliNameTest {
      */
     @Test
     fun `compare cliName json`() {
-        val expectFile = testResourceFile("cliName.json")
+        val expectFile = Path("testResources/cliName.json")
         if (!expectFile.isRegularFile()) error("'cliName.json' does not exist")
 
         val expectContent = expectFile.readText().sanitizedLineEndings()

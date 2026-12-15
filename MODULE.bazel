@@ -73,19 +73,9 @@ use_repo(
     "node_windows_x64",
 )
 
-register_toolchains(
-    "//tools/node:all",
-    dev_dependency = True,
-)
-
 # ktfmt native binaries for `bazel run //tools/format`.
 ktfmt = use_extension("//tools/format:extensions.bzl", "ktfmt", dev_dependency = True)
 use_repo(ktfmt, "ktfmt_linux_x64", "ktfmt_macos_arm64", "ktfmt_windows_x64")
-
-register_toolchains(
-    "//tools/format:all",
-    dev_dependency = True,
-)
 
 # Gradle for `bazel run //tools/gradle-golden-data`.
 gradle = use_extension("//tools/gradle-golden-data:extensions.bzl", "gradle", dev_dependency = True)
@@ -101,9 +91,3 @@ use_repo(
     "graalvm_macos_x64",
     "graalvm_windows_x64",
 )
-
-register_toolchains("//tools/native-image:all")
-
-# The fingerprint of the host C toolchain the native image is linked with.
-host_cc = use_extension("//tools/native-image:host_cc.bzl", "host_cc")
-use_repo(host_cc, "host_cc")

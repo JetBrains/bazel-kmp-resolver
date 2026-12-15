@@ -1,6 +1,5 @@
 package org.jetbrains.kmp.resolver
 
-import com.google.devtools.build.runfiles.Runfiles
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,18 +19,6 @@ object TestResourceReader {
     fun readResource(path: String): InputStream {
         return this::class.java.getResourceAsStream("/$path") ?: error("Resource not found: $path")
     }
-}
-
-/**
- * The file or directory [path] of `testResources`, resolved through the Bazel runfiles: the test
- * target has to list it in its `data`.
- */
-internal fun testResourceFile(path: String): Path {
-    val rlocationPath = "_main/testResources/$path"
-    val resolved =
-        Runfiles.preload().unmapped().rlocation(rlocationPath)
-            ?: error("$rlocationPath cannot be resolved through the runfiles")
-    return Path.of(resolved)
 }
 
 // TODO: would be nice to mock Maven repositories to avoid real HTTP calls

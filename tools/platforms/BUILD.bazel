@@ -1,0 +1,20 @@
+package(default_visibility = ["//tools:__subpackages__"])
+
+# The host platforms the tools (node, GraalVM, ktfmt) are provisioned for, shared by their `select`s.
+[
+    config_setting(
+        name = "{}_{}".format(os, arch),
+        constraint_values = [
+            "@platforms//os:{}".format(os),
+            "@platforms//cpu:{}".format("x86_64" if arch == "x64" else "aarch64"),
+        ],
+    )
+    for os, arch in [
+        ("linux", "x64"),
+        ("linux", "arm64"),
+        ("macos", "x64"),
+        ("macos", "arm64"),
+        ("windows", "x64"),
+        ("windows", "arm64"),
+    ]
+]

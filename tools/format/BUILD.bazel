@@ -1,65 +1,21 @@
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_binary")
 load(":buildifier.bzl", "buildifier_executable")
-load(":ktfmt.bzl", "ktfmt_executable", "ktfmt_toolchain")
 
 package(default_visibility = ["//visibility:private"])
 
-# ktfmt publishes a native binary for linux-x64, macos-arm64 and windows-x64 only: one toolchain each, registered in
-# MODULE.bazel and resolved for the platform `format` runs on. Elsewhere `format` fails with "No matching toolchains".
-# `manual` so that `bazel build //...` does not download the binaries of all platforms.
-toolchain_type(name = "ktfmt_toolchain_type")
-
-ktfmt_toolchain(
-    name = "ktfmt_linux_x64",
-    ktfmt = "@ktfmt_linux_x64//:binary",
-    tags = ["manual"],
-)
-
-toolchain(
-    name = "ktfmt_linux_x64_toolchain",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    toolchain = ":ktfmt_linux_x64",
-    toolchain_type = ":ktfmt_toolchain_type",
-)
-
-ktfmt_toolchain(
-    name = "ktfmt_macos_arm64",
-    ktfmt = "@ktfmt_macos_arm64//:binary",
-    tags = ["manual"],
-)
-
-toolchain(
-    name = "ktfmt_macos_arm64_toolchain",
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-    toolchain = ":ktfmt_macos_arm64",
-    toolchain_type = ":ktfmt_toolchain_type",
-)
-
-ktfmt_toolchain(
-    name = "ktfmt_windows_x64",
-    ktfmt = "@ktfmt_windows_x64//:binary",
-    tags = ["manual"],
-)
-
-toolchain(
-    name = "ktfmt_windows_x64_toolchain",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-    toolchain = ":ktfmt_windows_x64",
-    toolchain_type = ":ktfmt_toolchain_type",
-)
-
-# The ktfmt binary of the resolved toolchain.
-ktfmt_executable(
+# The ktfmt native binary of the host platform. Without a binary for the host (ktfmt publishes none for linux-arm64 and
+# macos-x64) building this fails with the message below, which is why every target here is `manual`: `bazel build //...`
+# must stay green on such hosts.
+alias(
     name = "ktfmt",
+    actual = select(
+        {
+            "//tools/platforms:linux_x64": "@ktfmt_linux_x64//:binary",
+            "//tools/platforms:macos_arm64": "@ktfmt_macos_arm64//:binary",
+            "//tools/platforms:windows_x64": "@ktfmt_windows_x64//:binary",
+        },
+        no_match_error = "ktfmt 0.65 has no native binary for this platform, formatting is not possible here. Available for linux-x64, macos-arm64 and windows-x64.",
+    ),
     tags = ["manual"],
 )
 

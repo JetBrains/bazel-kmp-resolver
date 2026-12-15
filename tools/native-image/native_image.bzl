@@ -1,4 +1,4 @@
-"""The GraalVM toolchain and the rule building the native image of a fat jar with it."""
+"""Builds the GraalVM native image of a fat jar with the GraalVM of the host."""
 
 def _quote_for_argfile(arg):
     # The driver tokenizes @argfiles like the `java` launcher does: within double quotes a backslash escapes the next
@@ -9,33 +9,24 @@ def _native_image_resources(_os, _num_inputs):
     # The image build is memory hungry (several GB) and parallelises over the cores.
     return {"cpu": 4, "memory": 8192}
 
-GRAALVM_TOOLCHAIN_TYPE = "//tools/native-image:toolchain_type"
-
-def _graalvm_toolchain_impl(ctx):
-    return [platform_common.ToolchainInfo(
-        home = ctx.files.home,
-        native_image = ctx.executable.native_image,
-        platform = ctx.attr.platform,
-    )]
-
-graalvm_toolchain = rule(
-    implementation = _graalvm_toolchain_impl,
-    attrs = {
-        "home": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The files of the whole GraalVM home, inputs of the action."),
-        "native_image": attr.label(allow_single_file = True, cfg = "exec", executable = True, mandatory = True, doc = "The native-image launcher of the GraalVM."),
-        "platform": attr.string(mandatory = True, doc = "`<os>-<arch>` of the platform the GraalVM runs on and builds images for, the suffix of the image."),
-    },
-    doc = """A GraalVM. native-image cannot cross-compile, so register it with a `toolchain` that has the same
-`exec_compatible_with` and `target_compatible_with`.""",
-)
+def _platform_suffix(ctx):
+    os = None
+    cpu = None
+    for name, constraint in [("linux", ctx.attr._linux), ("macos", ctx.attr._macos), ("windows", ctx.attr._windows)]:
+        if ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo]):
+            os = name
+    for name, constraint in [("x64", ctx.attr._x86_64), ("arm64", ctx.attr._aarch64)]:
+        if ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo]):
+            cpu = name
+    if os == None or cpu == None:
+        fail("native-image is not supported on the target platform (os {}, cpu {})".format(os, cpu))
+    return "{}-{}".format(os, cpu), os == "windows"
 
 def _native_image_impl(ctx):
-    graalvm = ctx.toolchains[GRAALVM_TOOLCHAIN_TYPE]
-    suffix = graalvm.platform
-    is_windows = suffix.startswith("windows")
+    suffix, is_windows = _platform_suffix(ctx)
     name = "{}-{}".format(ctx.attr.binary_name, suffix)
     binary = ctx.actions.declare_file("{}.exe".format(name) if is_windows else name)
-    native_image = graalvm.native_image
+    native_image = ctx.file.native_image
 
     argfile = ctx.actions.declare_file("native-image-{}.args".format(suffix))
     ctx.actions.write(argfile, "\n".join([_quote_for_argfile(arg) for arg in [
@@ -65,23 +56,16 @@ def _native_image_impl(ctx):
 
     ctx.actions.run(
         outputs = [binary],
-        inputs = [ctx.file.jar, argfile, ctx.file._host_cc] + graalvm.home,
+        inputs = depset([ctx.file.jar, argfile], transitive = [ctx.attr.home[DefaultInfo].files]),
         tools = [native_image],
         executable = executable,
         arguments = arguments,
         env = {"JAVA_HOME": java_home},
         mnemonic = "GraalNativeImage",
         progress_message = "Building native image %{output}",
-        # native-image drives the host C toolchain (Xcode clang on macOS, gcc and zlib on Linux, MSVC on Windows) and
-        # reads the SDK and the compiler from their system locations, so it cannot run in a sandbox. The action gets
-        # Bazel's default shell environment: the fixed PATH of `--incompatible_strict_action_env` (the default,
-        # /bin:/usr/bin:/usr/local/bin, where cc and gcc are) plus the variables of `--action_env` (on Windows,
-        # INCLUDE, LIB, LIBPATH and PATH of the Visual Studio environment, see .bazelrc).
+        # The host C compiler, headers and SDK are outside the action inputs. Run locally with
+        # the MSVC environment from .bazelrc on Windows and keep the result out of shared caches.
         use_default_shell_env = True,
-        # The host C toolchain itself is not an input of the action, only its fingerprint (`@host_cc`): the image is
-        # rebuilt when the compiler, the linker or (on macOS and Windows) the SDK is upgraded, but not when a system
-        # library or header changes (libc, zlib), which needs `bazel clean`. For the same reason the image must not
-        # leave the machine it was built on: `no-cache` keeps it out of the remote and the disk cache.
         execution_requirements = {
             "no-cache": "1",
             "no-remote-exec": "1",
@@ -94,12 +78,17 @@ def _native_image_impl(ctx):
 native_image = rule(
     implementation = _native_image_impl,
     attrs = {
-        "binary_name": attr.string(mandatory = True, doc = "The output is `<binary_name>-<os>-<arch>[.exe]`."),
         "jar": attr.label(allow_single_file = [".jar"], mandatory = True, doc = "The fat jar."),
         "main_class": attr.string(mandatory = True),
-        "_host_cc": attr.label(allow_single_file = True, default = "@host_cc//:fingerprint.txt"),
+        "binary_name": attr.string(mandatory = True, doc = "The output is `<binary_name>-<os>-<arch>[.exe]`."),
+        "native_image": attr.label(allow_single_file = True, mandatory = True, doc = "The native-image launcher of the GraalVM of the host."),
+        "home": attr.label(allow_files = True, mandatory = True, doc = "The files of the whole GraalVM home, inputs of the action."),
+        "_linux": attr.label(default = "@platforms//os:linux"),
+        "_macos": attr.label(default = "@platforms//os:macos"),
+        "_windows": attr.label(default = "@platforms//os:windows"),
+        "_x86_64": attr.label(default = "@platforms//cpu:x86_64"),
+        "_aarch64": attr.label(default = "@platforms//cpu:aarch64"),
     },
-    toolchains = [GRAALVM_TOOLCHAIN_TYPE],
     executable = True,
-    doc = "Runs native-image of the GraalVM toolchain on a fat jar, for the platform the GraalVM runs on.",
+    doc = "Runs GraalVM native-image on a fat jar.",
 )

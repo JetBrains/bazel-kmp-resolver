@@ -1,12 +1,12 @@
-"""Hermetic Node.js distributions, one repository per platform. Only the one of the resolved toolchain is fetched."""
+"""Hermetic Node.js distributions, one repository per platform. Only the one for the host is fetched."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 _VERSION = "22.22.2"
 
 # sha256 values from https://nodejs.org/dist/v22.22.2/SHASUMS256.txt
-# `name` is the platform suffix of the repository, which //tools/node declares a toolchain for.
-_NODE_DISTRIBUTIONS = [
+# Each name matches a config_setting in //tools/platforms.
+NODE_DISTRIBUTIONS = [
     struct(
         name = "linux_x64",
         archive = "linux-x64.tar.gz",
@@ -51,24 +51,21 @@ _NODE_DISTRIBUTIONS = [
     ),
 ]
 
-# Only //tools/node uses the distribution. The main repository by its module name, which the repositories of the
-# module's own extensions see.
 _BUILD = """\
-# The whole distribution: npm-cli.js needs the rest of the npm package next to it at runtime.
+package(default_visibility = ["@bazel_kmp_resolver//tools/node:__pkg__"])
+
+# npm-cli.js needs the rest of the npm package beside it at runtime.
 filegroup(
     name = "dist",
     srcs = glob(["**"], exclude = ["**/* *"]),
-    visibility = ["@bazel_kmp_resolver//tools/node:__pkg__"],
 )
 
-exports_files(
-    ["{node_path}", "{npm_cli_js_path}"],
-    visibility = ["@bazel_kmp_resolver//tools/node:__pkg__"],
-)
+filegroup(name = "node", srcs = ["{node_path}"], data = [":dist"])
+filegroup(name = "npm_cli_js", srcs = ["{npm_cli_js_path}"], data = [":dist"])
 """
 
 def _node_distributions_impl(module_ctx):
-    for d in _NODE_DISTRIBUTIONS:
+    for d in NODE_DISTRIBUTIONS:
         http_archive(
             name = "node_{}".format(d.name),
             urls = ["https://nodejs.org/dist/v{v}/node-v{v}-{a}".format(v = _VERSION, a = d.archive)],

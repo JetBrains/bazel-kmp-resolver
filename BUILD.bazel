@@ -1,9 +1,10 @@
+load("@contrib_rules_jvm//java:defs.bzl", "java_junit5_test")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_java//java:java_test.bzl", "java_test")
 load("@rules_kotlin//kotlin:core.bzl", "define_kt_toolchain", "kt_compiler_plugin")
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
 load("//tools/native-image:native_image.bzl", "native_image")
-load("//tools/test:resolver_test.bzl", "check_resolver_tests", "resolver_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -22,6 +23,11 @@ kt_compiler_plugin(
     deps = ["@rules_kotlin//kotlin/compiler:kotlinx-serialization-compiler-plugin"],
 )
 
+_SERIALIZATION = [
+    "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_core",
+    "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json",
+]
+
 kt_jvm_library(
     name = "resolver_lib",
     srcs = glob(["src/**/*.kt"]),
@@ -29,7 +35,7 @@ kt_jvm_library(
     # Keep `META-INF/native-image/...` and `logback.xml` at the root of the jar.
     resource_strip_prefix = "resources",
     resources = glob(["resources/**"]),
-    deps = [
+    deps = _SERIALIZATION + [
         "@kmp_maven//:ch_qos_logback_logback_classic",
         "@kmp_maven//:ch_qos_logback_logback_core",
         "@kmp_maven//:com_github_ajalt_clikt_clikt_jvm",
@@ -37,8 +43,6 @@ kt_jvm_library(
         "@kmp_maven//:org_jetbrains_amper_dependency_resolution",
         "@kmp_maven//:org_jetbrains_amper_gradle_module_metadata",
         "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
-        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_core",
-        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json",
         "@kmp_maven//:org_slf4j_slf4j_api",
     ],
 )
@@ -50,30 +54,30 @@ java_binary(
     runtime_deps = [":resolver_lib"],
 )
 
-# What the tests share: the helpers and the test resources read from the classpath (`TestResourceReader`). The test
-# classes (`*Test.kt`) each have their own `resolver_test` below, so that changing one does not rerun the others.
+# Compiles the test sources only; the runnable test targets are the ones of `java_junit5_test` below.
 kt_jvm_library(
-    name = "resolver_test_support",
+    name = "resolver_test_lib",
     testonly = True,
-    srcs = glob(
-        ["test/**/*.kt"],
-        exclude = ["test/**/*Test.kt"],
-    ),
-    # The helpers use `internal` declarations of the main sources (one Kotlin module).
+    srcs = glob(["test/**/*.kt"]),
+    # The tests use `internal` declarations of the main sources (one Kotlin module).
     associates = [":resolver_lib"],
+    plugins = [":serialization_plugin"],
     resource_strip_prefix = "testResources",
+    # Only fixtures read from the classpath belong in the jar.
     resources = [
         "testResources/credentials.json",
         "testResources/npm-package-lock.json",
     ] + glob(["testResources/resolver-manifests/**"]),
-    deps = [
+    deps = _SERIALIZATION + [
         "@kmp_maven//:org_jetbrains_amper_async_processes",
         "@kmp_maven//:org_jetbrains_amper_dependency_resolution",
         "@kmp_maven//:org_jetbrains_amper_gradle_module_metadata",
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_reflect",
         "@kmp_maven//:org_jetbrains_kotlin_kotlin_test",
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_test_junit5",
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_tooling_core",
         "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm",
-        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_core",
-        "@kmp_maven//:org_jetbrains_kotlinx_kotlinx_serialization_json",
+        "@kmp_maven//:org_junit_jupiter_junit_jupiter_api",
         "@kmp_maven//:org_opentest4j_opentest4j",
         "@rules_java//java/runfiles",
     ],
@@ -84,9 +88,13 @@ kt_jvm_library(
 native_image(
     name = "native_image",
     binary_name = "bazel-kmp-resolver",
+    home = "//tools/native-image:graalvm_home",
     jar = ":bazel-kmp-resolver_deploy.jar",
     main_class = "org.jetbrains.kmp.resolver.MainKt",
+    native_image = "//tools/native-image:native_image_launcher",
     tags = ["manual"],
+    # GraalVM native-image builds for the host only.
+    target_compatible_with = HOST_CONSTRAINTS,
     visibility = ["//visibility:public"],
 )
 
@@ -116,89 +124,67 @@ java_test(
     runtime_deps = ["//tools/native-image:native_image_test_lib"],
 )
 
-# One test target per test class: `bazel test //:CliNameTest`, `--test_filter=method` or `Class#method` for one test.
-# These resolve against the live Maven repositories (and, for the wasmJs platform, npm).
-resolver_test(
-    name = "MultiplatformResolverCacheTest",
-    network = True,
-    node = True,
-)
+# Every *Test.kt gets a runnable JUnit target. The source path determines the fully qualified class name.
+_TESTS = [
+    (
+        src.split("/")[-1].removesuffix(".kt"),
+        src.removeprefix("test/").removesuffix(".kt").replace("/", "."),
+    )
+    for src in glob(["test/**/*Test.kt"])
+]
 
-resolver_test(
-    name = "MultiplatformResolverGradleGoldenDataTest",
-    data = glob(["testResources/gradleProjects/golden-data/**"]),
-    network = True,
-    node = True,
-)
+# Live resolutions start with an empty cache and can take over a minute.
+_NETWORK_TESTS = [
+    "MultiplatformResolverCacheTest",
+    "MultiplatformResolverGradleGoldenDataTest",
+    "MultiplatformResolverPlatformFilteringTest",
+    "MultiplatformResolverPlatformTest",
+    "MultiplatformResolverRegressionTest",
+    "MultiplatformResolverSharingTest",
+    "MultiplatformResolverSubstitutionTest",
+]
 
-resolver_test(
-    name = "MultiplatformResolverPlatformFilteringTest",
-    network = True,
-    node = True,
-)
+_NODE_TESTS = [
+    "MultiplatformResolverCacheTest",
+    "MultiplatformResolverGradleGoldenDataTest",
+    "MultiplatformResolverPlatformFilteringTest",
+    "MultiplatformResolverPlatformTest",
+    "MultiplatformResolverSubstitutionTest",
+    "NpmResolverTest",
+]
 
-resolver_test(
-    name = "MultiplatformResolverPlatformTest",
-    network = True,
-    node = True,
-)
+# Files read relative to the test's working directory in the runfiles tree.
+_TEST_DATA = {
+    "CliNameTest": ["testResources/cliName.json"],
+    "MultiplatformResolverGradleGoldenDataTest": glob(["testResources/gradleProjects/golden-data/**"]),
+}
 
-resolver_test(
-    name = "MultiplatformResolverRegressionTest",
-    network = True,
-)
+_NODE_ENV = {
+    "KMP_RESOLVER_NODE": "$(rlocationpath //tools/node:node)",
+    "KMP_RESOLVER_NPM_CLI_JS": "$(rlocationpath //tools/node:npm_cli_js)",
+}
 
-resolver_test(
-    name = "MultiplatformResolverSharingTest",
-    network = True,
-)
+_NODE_DATA = [
+    "//tools/node:node",
+    "//tools/node:npm_cli_js",
+]
 
-resolver_test(
-    name = "MultiplatformResolverSubstitutionTest",
-    network = True,
-    node = True,
-)
+# What java_junit5_test expects the test to bring: the jupiter engine and the platform launcher and reporting.
+_JUNIT5_RUNTIME_DEPS = [
+    "@kmp_maven//:org_junit_jupiter_junit_jupiter_engine",
+    "@kmp_maven//:org_junit_platform_junit_platform_launcher",
+    "@kmp_maven//:org_junit_platform_junit_platform_reporting",
+]
 
-# The remaining tests are hermetic: on Linux the sandbox denies them the network (see .bazelrc).
-resolver_test(
-    name = "NpmResolverTest",
-    node = True,
-)
-
-resolver_test(name = "ArtifactUrlResolverTest")
-
-resolver_test(
-    name = "CliNameTest",
-    data = ["testResources/cliName.json"],
-)
-
-resolver_test(name = "CredentialHelperResolutionTest")
-
-resolver_test(name = "MultiplatformLibraryArtifactIntegrityTest")
-
-resolver_test(name = "MultiplatformLibraryArtifactSerializationTest")
-
-resolver_test(name = "MultiplatformLibraryArtifactTest")
-
-resolver_test(
-    name = "CredentialHelperCredentialsTest",
-    src = "test/org/jetbrains/kmp/resolver/auth/CredentialHelperCredentialsTest.kt",
-)
-
-resolver_test(
-    name = "CredentialHelperOptionTest",
-    src = "test/org/jetbrains/kmp/resolver/auth/CredentialHelperOptionTest.kt",
-)
-
-resolver_test(
-    name = "RepositoryCredentialsTest",
-    src = "test/org/jetbrains/kmp/resolver/auth/RepositoryCredentialsTest.kt",
-)
-
-resolver_test(
-    name = "AuthenticatingHttpClientTest",
-    src = "test/org/jetbrains/kmp/resolver/http/AuthenticatingHttpClientTest.kt",
-)
-
-# A `*Test.kt` without a `resolver_test` above would never run: fail the build instead.
-check_resolver_tests(glob(["test/**/*Test.kt"]))
+[
+    java_junit5_test(
+        name = name,
+        size = "medium" if name in _NETWORK_TESTS else "small",
+        data = _TEST_DATA.get(name, []) + (_NODE_DATA if name in _NODE_TESTS else []),
+        env = _NODE_ENV if name in _NODE_TESTS else {},
+        tags = ["requires-network"] if name in _NETWORK_TESTS else [],
+        test_class = test_class,
+        runtime_deps = [":resolver_test_lib"] + _JUNIT5_RUNTIME_DEPS,
+    )
+    for name, test_class in _TESTS
+]
