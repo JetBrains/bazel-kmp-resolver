@@ -1,24 +1,15 @@
-load(":extensions.bzl", "NODE_DISTRIBUTIONS")
+load("//tools/platforms:defs.bzl", "select_tool")
+load(":extensions.bzl", "NODE_PLATFORMS")
 
 package(default_visibility = ["//:__pkg__"])
 
 # Each entry point carries the distribution in its runfiles.
-[
-    alias(
-        name = tool,
-        actual = select(
-            {
-                "//tools/platforms:{}".format(d.name): "@node_{}//:{}".format(
-                    d.name,
-                    tool,
-                )
-                for d in NODE_DISTRIBUTIONS
-            },
-            no_match_error = "Node.js is available on Linux, macOS and Windows on x64 and arm64.",
-        ),
-    )
-    for tool in [
-        "node",
-        "npm_cli_js",
-    ]
-]
+alias(
+    name = "node",
+    actual = select_tool("node", "node", NODE_PLATFORMS),
+)
+
+alias(
+    name = "npm_cli_js",
+    actual = select_tool("node", "npm_cli_js", NODE_PLATFORMS),
+)

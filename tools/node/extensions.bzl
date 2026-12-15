@@ -6,7 +6,7 @@ _VERSION = "22.22.2"
 
 # sha256 values from https://nodejs.org/dist/v22.22.2/SHASUMS256.txt
 # Each name matches a config_setting in //tools/platforms.
-NODE_DISTRIBUTIONS = [
+_NODE_DISTRIBUTIONS = [
     struct(
         name = "linux_x64",
         archive = "linux-x64.tar.gz",
@@ -51,6 +51,8 @@ NODE_DISTRIBUTIONS = [
     ),
 ]
 
+NODE_PLATFORMS = [d.name for d in _NODE_DISTRIBUTIONS]
+
 _BUILD = """\
 package(default_visibility = ["@bazel_kmp_resolver//tools/node:__pkg__"])
 
@@ -65,7 +67,7 @@ filegroup(name = "npm_cli_js", srcs = ["{npm_cli_js_path}"], data = [":dist"])
 """
 
 def _node_distributions_impl(module_ctx):
-    for d in NODE_DISTRIBUTIONS:
+    for d in _NODE_DISTRIBUTIONS:
         http_archive(
             name = "node_{}".format(d.name),
             urls = ["https://nodejs.org/dist/v{v}/node-v{v}-{a}".format(v = _VERSION, a = d.archive)],

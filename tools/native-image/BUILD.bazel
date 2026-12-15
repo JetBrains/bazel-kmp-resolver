@@ -1,38 +1,27 @@
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
-load(":extensions.bzl", "GRAALVM_ARCHIVES")
+load("//tools/platforms:defs.bzl", "select_tool")
+load(":extensions.bzl", "GRAALVM_PLATFORMS")
 
 package(default_visibility = ["//:__pkg__"])
 
-_NO_MATCH = "No GraalVM distribution for this platform. Supported: linux-x64, linux-arm64, macos-x64, macos-arm64 and windows-x64."
+# Keep GraalVM downloads out of wildcard builds.
+alias(
+    name = "native_image_launcher",
+    actual = select_tool("graalvm", "native_image", GRAALVM_PLATFORMS),
+    tags = ["manual"],
+)
 
-# The native-image launcher and the files of the GraalVM for the host; only that archive is downloaded. `manual` so that
-# `bazel build //...` neither downloads GraalVM nor fails on a host without one.
-[
-    alias(
-        name = name,
-        actual = select(
-            {
-                "//tools/platforms:{}".format(archive.name): "@graalvm_{}//:{}".format(
-                    archive.name,
-                    target,
-                )
-                for archive in GRAALVM_ARCHIVES
-            },
-            no_match_error = _NO_MATCH,
-        ),
-        tags = ["manual"],
-    )
-    for name, target in [
-        ("native_image_launcher", "native_image"),
-        ("graalvm_home", "home"),
-    ]
-]
+alias(
+    name = "graalvm_home",
+    actual = select_tool("graalvm", "home", GRAALVM_PLATFORMS),
+    tags = ["manual"],
+)
 
 # All GraalVM archives, for every OS. `bazel fetch //tools/native-image:all_graalvm_archives --repository_cache=<dir>`
 # downloads them into the repository cache.
 filegroup(
     name = "all_graalvm_archives",
-    srcs = ["@graalvm_{}//:native_image".format(archive.name) for archive in GRAALVM_ARCHIVES],
+    srcs = ["@graalvm_{}//:native_image".format(platform) for platform in GRAALVM_PLATFORMS],
     tags = ["manual"],
 )
 

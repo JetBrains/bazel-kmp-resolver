@@ -5,7 +5,7 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 # `strip_prefix` leads to the GraalVM home inside the archive, so the home is the root of the repository; `native_image`
 # is the launcher relative to it. Only the archive of the host is downloaded, the other repositories are fetched on demand
 # (see tools/native-image/BUILD.bazel, `:all_graalvm_archives`).
-GRAALVM_ARCHIVES = [
+_GRAALVM_ARCHIVES = [
     struct(
         name = "linux_x64",
         url = "https://gds.oracle.com/download/graal/25i5/archive/graalvm-jdk-25i5-25.0.5.0.3_linux-x64_bin.tar.gz",
@@ -44,6 +44,8 @@ GRAALVM_ARCHIVES = [
     ),
 ]
 
+GRAALVM_PLATFORMS = [archive.name for archive in _GRAALVM_ARCHIVES]
+
 _BUILD = """\
 package(default_visibility = ["@bazel_kmp_resolver//tools/native-image:__pkg__"])
 
@@ -60,7 +62,7 @@ filegroup(
 """
 
 def _graalvm_impl(module_ctx):
-    for archive in GRAALVM_ARCHIVES:
+    for archive in _GRAALVM_ARCHIVES:
         http_archive(
             name = "graalvm_{}".format(archive.name),
             url = archive.url,
