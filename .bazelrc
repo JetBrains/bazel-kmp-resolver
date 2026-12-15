@@ -9,15 +9,14 @@ build --tool_java_runtime_version=remotejdk_21
 startup --windows_enable_symlinks
 build --enable_runfiles
 
-# Windows: the GraalVM native image needs the MSVC environment (cl.exe, link.exe and the include/lib paths), which Bazel
-# actions only get when forwarded. Run from a Developer prompt (or after vcvars64.bat); harmless when the variables are unset.
 common --enable_platform_specific_config
-# Note: PATH becomes part of every action key on Windows, so switching between an MSVC Developer prompt and a plain
-# shell invalidates the cached actions.
-build:windows --action_env=INCLUDE
-build:windows --action_env=LIB
-build:windows --action_env=LIBPATH
-build:windows --action_env=PATH
+
+# Opt in for GraalVM native-image from a Windows Developer prompt. Forwarding PATH by default
+# would invalidate unrelated actions whenever the developer switches shells.
+build:msvc --action_env=INCLUDE
+build:msvc --action_env=LIB
+build:msvc --action_env=LIBPATH
+build:msvc --action_env=PATH
 
 # Show test output for failed tests, which is what one wants on the console and in CI logs.
 test --test_output=errors

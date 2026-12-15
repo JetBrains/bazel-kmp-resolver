@@ -7,3 +7,6 @@ common --show_timestamps
 # Cache only download archives. Bazel resolves the relative path from the workspace root.
 common --repository_cache=.bazel-repository-cache
 common --repo_contents_cache=
+
+# The Windows job builds and tests the native image under msvc-dev-cmd.
+build:windows --config=msvc

@@ -96,9 +96,10 @@ bazel test //:native_image_test
 bazel run //:native_image_test  # interactive: offers to update the golden manifest
 ```
 
-It needs the host C toolchain (Xcode command line tools, gcc and zlib headers, or MSVC). On Windows the native image must
-be built from a Developer prompt (or any shell with the MSVC environment, e.g. after `vcvars64.bat`): `.bazelrc` forwards
-`INCLUDE`, `LIB`, `LIBPATH` and `PATH` to the build actions.
+Install the Xcode command line tools on macOS, GCC and zlib headers on Linux, or MSVC on Windows.
+On Windows, use a Visual Studio Developer Command Prompt and add `--config=msvc` to each native image
+command, e.g. `bazel test --config=msvc //:native_image_test`. This forwards `INCLUDE`, `LIB`, `LIBPATH`
+and `PATH` for that invocation.
 
 Bazel builds the image locally and keeps it out of the disk and remote caches. Run `bazel clean` after changing
 the host compiler, linker, SDK or system libraries, since Bazel cannot detect those changes.
