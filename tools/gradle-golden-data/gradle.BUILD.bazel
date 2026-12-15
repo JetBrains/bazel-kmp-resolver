@@ -1,0 +1,14 @@
+# Keep the launchers and lib/ together in the generator's runfiles.
+filegroup(
+    name = "dist",
+    srcs = glob(["**"]),
+    visibility = ["@bazel_kmp_resolver//tools/gradle-golden-data:__pkg__"],
+)
+
+exports_files(
+    [
+        "bin/gradle",
+        "bin/gradle.bat",
+    ],
+    visibility = ["@bazel_kmp_resolver//tools/gradle-golden-data:__pkg__"],
+)

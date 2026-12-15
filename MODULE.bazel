@@ -78,8 +78,16 @@ ktfmt = use_extension("//tools/format:extensions.bzl", "ktfmt", dev_dependency =
 use_repo(ktfmt, "ktfmt_linux_x64", "ktfmt_macos_arm64", "ktfmt_windows_x64")
 
 # Gradle for `bazel run //tools/gradle-golden-data`.
-gradle = use_extension("//tools/gradle-golden-data:extensions.bzl", "gradle", dev_dependency = True)
-use_repo(gradle, "gradle")
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "gradle",
+    build_file = "//tools/gradle-golden-data:gradle.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c",
+    strip_prefix = "gradle-9.8.0",
+    url = "https://services.gradle.org/distributions/gradle-9.8.0-bin.zip",
+)
 
 # GraalVM distributions for building the native image; see tools/native-image.
 graalvm = use_extension("//tools/native-image:extensions.bzl", "graalvm")
