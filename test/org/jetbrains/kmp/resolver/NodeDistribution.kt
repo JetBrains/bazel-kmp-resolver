@@ -1,35 +1,44 @@
 package org.jetbrains.kmp.resolver
 
+import com.google.devtools.build.runfiles.Runfiles
 import java.nio.file.Path
-import java.util.*
 import kotlin.io.path.exists
 
 /**
  * Hermetic Node.js distribution used by the tests instead of resolving node/npm from the host. It
- * is provisioned by the `node` build plugin (see `build-sources/node`), which contributes the
- * properties file read here as a test resource, so the distribution is always in place before the
- * tests run.
+ * is the Node.js archive Bazel downloads for the host (`//tools/node`). The test target puts the
+ * distribution into its runfiles and passes the runfiles paths of node and npm-cli.js in
+ * environment variables, which are resolved here with the Bazel runfiles library.
  */
 internal object NodeDistribution {
-    private const val RESOURCE = "/node-distribution.properties"
+    private const val NODE_ENV = "KMP_RESOLVER_NODE"
+    private const val NPM_CLI_JS_ENV = "KMP_RESOLVER_NPM_CLI_JS"
 
-    val node: Path by lazy { path("node") }
-    val npmCliJs: Path by lazy { path("npmCliJs") }
+    val node: Path by lazy { path(NODE_ENV, "node") }
+    val npmCliJs: Path by lazy { path(NPM_CLI_JS_ENV, "npm_cli_js") }
 
-    private val properties: Properties by lazy {
-        val stream =
-            NodeDistribution::class.java.getResourceAsStream(RESOURCE)
+    private val runfiles: Runfiles.Preloaded by lazy { Runfiles.preload() }
+
+    /**
+     * Resolves the runfiles path in the environment variable [envName]. [target] is the
+     * `//tools/node` target the variable is set from.
+     */
+    private fun path(envName: String, target: String): Path {
+        val rlocationPath =
+            System.getenv(envName)
                 ?: error(
-                    "$RESOURCE is missing, run `./kotlin do provisionNode` to provision the test Node.js distribution",
+                    """
+                    $envName is not set, run the test through Bazel (`bazel test //...`) from a test target with
+                    `env = {"$envName": "${'$'}(rlocationpath //tools/node:$target)"}` and `data = ["//tools/node:$target"]`
+                    """
+                        .trimIndent(),
                 )
-        Properties().also { properties -> stream.use(properties::load) }
-    }
-
-    private fun path(key: String): Path {
-        val value = properties.getProperty(key) ?: error("Missing `$key` entry in $RESOURCE")
-        return Path.of(value).also {
+        val resolved =
+            runfiles.unmapped().rlocation(rlocationPath)
+                ?: error("$envName=$rlocationPath cannot be resolved through the runfiles")
+        return Path.of(resolved).also {
             check(it.exists()) {
-                "$key does not exist at $it, run `./kotlin do provisionNode` to provision it again"
+                "$envName=$rlocationPath resolves to $it which does not exist, check that the test target has //tools/node:$target in its `data`"
             }
         }
     }

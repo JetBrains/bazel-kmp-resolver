@@ -1,0 +1,22 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_binary")
+
+package(default_visibility = ["//visibility:private"])
+
+# `bazel run //tools/gradle-golden-data` regenerates the golden data of testResources/gradleProjects with the pinned
+# Gradle distribution. `manual` so that `bazel build //...` does not download Gradle.
+kt_jvm_binary(
+    name = "gradle-golden-data",
+    srcs = glob(["src/**/*.kt"]),
+    data = [
+        "@gradle//:bin/gradle",
+        "@gradle//:bin/gradle.bat",
+        "@gradle//:dist",
+    ],
+    env = {
+        "GRADLE_BAT_RLOCATIONPATH": "$(rlocationpath @gradle//:bin/gradle.bat)",
+        "GRADLE_RLOCATIONPATH": "$(rlocationpath @gradle//:bin/gradle)",
+    },
+    main_class = "org.jetbrains.kmp.resolver.gradlegoldendata.MainKt",
+    tags = ["manual"],
+    deps = ["@rules_java//java/runfiles"],
+)

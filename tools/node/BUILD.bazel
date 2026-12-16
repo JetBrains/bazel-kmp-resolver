@@ -1,0 +1,15 @@
+load("//tools/platforms:defs.bzl", "select_tool")
+load(":extensions.bzl", "NODE_PLATFORMS")
+
+package(default_visibility = ["//:__pkg__"])
+
+# Each entry point carries the distribution in its runfiles.
+alias(
+    name = "node",
+    actual = select_tool("node", "node", NODE_PLATFORMS),
+)
+
+alias(
+    name = "npm_cli_js",
+    actual = select_tool("node", "npm_cli_js", NODE_PLATFORMS),
+)

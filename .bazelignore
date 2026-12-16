@@ -1,0 +1,5 @@
+.bazel-repository-cache
+dist
+.idea
+.kotlin
+build

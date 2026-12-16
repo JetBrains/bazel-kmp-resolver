@@ -1,0 +1,36 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_binary")
+load("//tools/platforms:defs.bzl", "select_tool")
+load(":buildifier.bzl", "buildifier_executable")
+load(":extensions.bzl", "KTFMT_PLATFORMS")
+
+package(default_visibility = ["//visibility:private"])
+
+# Keep //... usable on platforms without a native ktfmt binary.
+alias(
+    name = "ktfmt",
+    actual = select_tool("ktfmt", "binary", KTFMT_PLATFORMS),
+    tags = ["manual"],
+)
+
+buildifier_executable(
+    name = "buildifier",
+    tags = ["manual"],
+)
+
+# `bazel run //tools/format` formats the Kotlin (ktfmt) and Starlark (buildifier) sources in place;
+# `bazel run //tools/format -- --check` only reports. `manual` so that `bazel build //...` downloads neither tool.
+kt_jvm_binary(
+    name = "format",
+    srcs = glob(["src/**/*.kt"]),
+    data = [
+        ":buildifier",
+        ":ktfmt",
+    ],
+    env = {
+        "BUILDIFIER_RLOCATIONPATH": "$(rlocationpath :buildifier)",
+        "KTFMT_RLOCATIONPATH": "$(rlocationpath :ktfmt)",
+    },
+    main_class = "org.jetbrains.kmp.resolver.format.MainKt",
+    tags = ["manual"],
+    deps = ["@rules_java//java/runfiles"],
+)

@@ -1,0 +1,35 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+load("//tools/platforms:defs.bzl", "select_tool")
+load(":extensions.bzl", "GRAALVM_PLATFORMS")
+
+package(default_visibility = ["//:__pkg__"])
+
+# Keep GraalVM downloads out of wildcard builds.
+alias(
+    name = "native_image_launcher",
+    actual = select_tool("graalvm", "native_image", GRAALVM_PLATFORMS),
+    tags = ["manual"],
+)
+
+alias(
+    name = "graalvm_home",
+    actual = select_tool("graalvm", "home", GRAALVM_PLATFORMS),
+    tags = ["manual"],
+)
+
+# All GraalVM archives, for every OS. `bazel fetch //tools/native-image:all_graalvm_archives --repository_cache=<dir>`
+# downloads them into the repository cache.
+filegroup(
+    name = "all_graalvm_archives",
+    srcs = ["@graalvm_{}//:native_image".format(platform) for platform in GRAALVM_PLATFORMS],
+    tags = ["manual"],
+)
+
+kt_jvm_library(
+    name = "native_image_test_lib",
+    testonly = True,
+    srcs = glob(["src/**/*.kt"]),
+    deps = [
+        "@rules_java//java/runfiles",
+    ],
+)

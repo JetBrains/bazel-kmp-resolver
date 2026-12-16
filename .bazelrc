@@ -1,0 +1,34 @@
+# Java 21 bytecode, but a JDK 25 runtime: the Amper libraries (async-processes, ...) are class file version 69. Both come
+# from Bazel-managed remote JDKs, independent of whatever JDK is installed on the host.
+build --java_language_version=21
+build --java_runtime_version=remotejdk_25
+build --tool_java_language_version=21
+build --tool_java_runtime_version=remotejdk_21
+
+# Disable host C++ toolchain auto-detection (GCC/Clang/MSVC and macOS Xcode); Bazel uses `@llvm//toolchain:all` instead.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
+
+# Windows: real symlinks and a runfiles directory tree (needs Developer Mode or admin; harmless elsewhere).
+startup --windows_enable_symlinks
+build --enable_runfiles
+
+common --enable_platform_specific_config
+
+# Opt in for GraalVM native-image from a Windows Developer prompt. Forwarding PATH by default
+# would invalidate unrelated actions whenever the developer switches shells.
+build:msvc --action_env=INCLUDE
+build:msvc --action_env=LIB
+build:msvc --action_env=LIBPATH
+build:msvc --action_env=PATH
+
+# Show test output for failed tests, which is what one wants on the console and in CI logs.
+test --test_output=errors
+
+# No network for sandboxed actions and tests unless tagged `requires-network`, so that the untagged tests are hermetic
+# for real (enforced in the CI test job). Linux only: the linux-sandbox keeps a loopback device, which the local HTTP
+# servers of the hermetic tests bind to, while the macOS sandbox without network denies binding even to loopback.
+build:linux --sandbox_default_allow_network=false
+
+# Machine-local overrides, e.g. `build --credential_helper=...`. Not checked in.
+try-import %workspace%/user.bazelrc
