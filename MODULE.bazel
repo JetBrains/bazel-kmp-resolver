@@ -10,6 +10,14 @@ bazel_dep(name = "contrib_rules_jvm", version = "0.35.0")
 # Starlark formatting and linting, part of `bazel run //tools/format`.
 bazel_dep(name = "buildifier_prebuilt", version = "10.3.0", dev_dependency = True)
 
+# Hermetic C/C++ toolchain so Bazel does not auto-detect host compilers or Xcode (disabled in .bazelrc).
+bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
+
+register_toolchains(
+    "@llvm//toolchain:all",
+    dev_dependency = True,
+)
+
 # Kotlin 2.4 language/api and JVM 21 bytecode. The JDK that compiles and runs it is the remote JDK 25 of .bazelrc:
 # the Amper libraries (async-processes 0.14.0, ...) are Java 25 class files.
 register_toolchains("//:kotlin_toolchain")

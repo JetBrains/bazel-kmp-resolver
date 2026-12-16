@@ -5,6 +5,10 @@ build --java_runtime_version=remotejdk_25
 build --tool_java_language_version=21
 build --tool_java_runtime_version=remotejdk_21
 
+# Disable host C++ toolchain auto-detection (GCC/Clang/MSVC and macOS Xcode); Bazel uses `@llvm//toolchain:all` instead.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
+
 # Windows: real symlinks and a runfiles directory tree (needs Developer Mode or admin; harmless elsewhere).
 startup --windows_enable_symlinks
 build --enable_runfiles
