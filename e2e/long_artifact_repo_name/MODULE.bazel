@@ -1,0 +1,24 @@
+module(name = "rules_kotlin_dependencies_e2e_long_artifact_repo_name")
+
+bazel_dep(name = "rules_kotlin_dependencies")
+local_path_override(
+    module_name = "rules_kotlin_dependencies",
+    path = "../..",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_kotlin", version = "2.4.21")
+
+kotlin_dependencies = use_extension("@rules_kotlin_dependencies//:extensions.bzl", "kotlin_dependencies")
+kotlin_dependencies.install(
+    coordinates = [
+        # Group, sources JAR filename, and full SHA-512 integrity would exceed POSIX NAME_MAX (255 bytes)
+        # once Bazel adds its canonical repository prefix and `.marker` suffix.
+        "io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations-support:2.11.0-alpha",
+    ],
+    fetch_sources = True,
+    platforms = ["jvm"],
+    repositories = ["https://cache-redirector.jetbrains.com/repo1.maven.org/maven2"],
+)
+use_repo(kotlin_dependencies, "kotlin_deps")

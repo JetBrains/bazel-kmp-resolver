@@ -1,0 +1,38 @@
+load("@rules_android//rules:rules.bzl", "android_binary")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
+
+kt_android_library(
+    name = "greeting",
+    srcs = ["Greeting.kt"],
+    custom_package = "example",
+    deps = ["@kotlin_deps//android:androidx_lifecycle_lifecycle_livedata_core"],
+)
+
+android_binary(
+    name = "app",
+    custom_package = "example.greeting",
+    manifest = "AndroidManifest.xml",
+    resource_files = ["res/values/strings.xml"],
+    deps = [":greeting"],
+)
+
+kt_jvm_test(
+    name = "greeting_test",
+    srcs = ["GreetingTest.kt"],
+    test_class = "example.GreetingTest",
+    deps = [
+        ":greeting",
+        "@kotlin_deps//android:junit_junit",
+    ],
+)
+
+kt_jvm_test(
+    name = "apk_test",
+    srcs = ["ApkTest.kt"],
+    data = [":app"],
+    test_class = "example.ApkTest",
+    deps = [
+        "@kotlin_deps//android:junit_junit",
+    ],
+)

@@ -10,12 +10,26 @@ import kotlin.system.exitProcess
 /**
  * The directories of Kotlin and Starlark sources, relative to the workspace root. Not all of
  * `resolver`: its `testResources` hold Gradle projects whose `*.gradle.kts` files are not ours to
- * format.
+ * format. Only pass the example's source directories to ktfmt to avoid its Bazel symlinks.
  */
-private val directoryNames = listOf("resolver/src", "resolver/test", "tools")
+private val directoryNames =
+    listOf(
+        "resolver/src",
+        "resolver/test",
+        "tools",
+        "e2e/android/src",
+        "e2e/long_artifact_repo_name/src",
+        "e2e/rules_kotlin/jvm",
+        "e2e/rules_kotlin/android",
+        "e2e/smoke/jvm",
+    )
 
-/** The directories of Starlark files only, given to buildifier alone. */
-private val starlarkDirectoryNames = listOf("private", "tests")
+/**
+ * The directories of Starlark files only, given to buildifier alone: ktfmt follows symlinks and
+ * would format the Kotlin files of external repositories behind the `bazel-*` symlinks of the
+ * nested e2e workspaces.
+ */
+private val starlarkDirectoryNames = listOf("e2e", "private", "tests")
 
 /** The Starlark files outside of the directories, relative to the workspace root. */
 private val starlarkFileNames =

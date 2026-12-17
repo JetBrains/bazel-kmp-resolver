@@ -1,0 +1,41 @@
+load("@contrib_rules_jvm//java:defs.bzl", "java_junit5_test")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+
+package(default_visibility = ["//visibility:private"])
+
+kt_jvm_library(
+    name = "runner_lib",
+    testonly = True,
+    srcs = glob(["src/**/*.kt"]),
+    deps = [
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_test",
+        "@kmp_maven//:org_jetbrains_kotlin_kotlin_test_junit5",
+        "@kmp_maven//:org_junit_jupiter_junit_jupiter_api",
+        "@rules_java//java/runfiles",
+    ],
+)
+
+_JUNIT5_RUNTIME_DEPS = [
+    ":runner_lib",
+    "@kmp_maven//:org_junit_jupiter_junit_jupiter_engine",
+    "@kmp_maven//:org_junit_platform_junit_platform_launcher",
+    "@kmp_maven//:org_junit_platform_junit_platform_reporting",
+]
+
+# Invoked by bazel_integration_test targets in //e2e, which supply BIT_BAZEL_BINARY and BIT_WORKSPACE_DIR.
+java_junit5_test(
+    name = "BazelIntegrationTestRunner",
+    tags = ["manual"],
+    test_class = "org.jetbrains.kmp.resolver.e2e.BazelIntegrationTestRunner",
+    visibility = ["//e2e:__pkg__"],
+    runtime_deps = _JUNIT5_RUNTIME_DEPS,
+)
+
+# Invoked by //e2e:rules_android_not_loaded to assert rules_android stays out of non-Android load graphs.
+java_junit5_test(
+    name = "RulesAndroidNotLoadedTest",
+    tags = ["manual"],
+    test_class = "org.jetbrains.kmp.resolver.e2e.RulesAndroidNotLoadedTest",
+    visibility = ["//e2e:__pkg__"],
+    runtime_deps = _JUNIT5_RUNTIME_DEPS,
+)

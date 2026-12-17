@@ -1,0 +1,9 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
+
+# Compiles against kotlinx-coroutines-core (and kotlin-stdlib, which it exports) and runs with its runtime closure.
+kt_jvm_test(
+    name = "coroutines_test",
+    srcs = ["CoroutinesTest.kt"],
+    main_class = "e2e.CoroutinesTestKt",
+    deps = ["@kotlin_deps//jvm:org_jetbrains_kotlinx_kotlinx_coroutines_core"],
+)

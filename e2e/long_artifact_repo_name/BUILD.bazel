@@ -1,0 +1,27 @@
+# Regression test for long artifact repository names (truncation below POSIX NAME_MAX). Run
+# `bazel test //e2e:long_artifact_repo_name` from the repository root, or `bazel test //...` directly
+# in this directory.
+
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
+load(":check_long_artifact.bzl", "check_truncated_repo_test", "source_jars")
+
+_LIBRARY = "@kotlin_deps//jvm:io_opentelemetry_instrumentation_opentelemetry_instrumentation_annotations_support"
+
+source_jars(
+    name = "annotations_support_sources",
+    library = _LIBRARY,
+)
+
+kt_jvm_test(
+    name = "long_artifact_repo_name_test",
+    srcs = ["src/LongArtifactRepoNameTest.kt"],
+    args = ["$(rootpath :annotations_support_sources)"],
+    data = [":annotations_support_sources"],
+    main_class = "e2e.LongArtifactRepoNameTestKt",
+    deps = [_LIBRARY],
+)
+
+check_truncated_repo_test(
+    name = "truncated_repo_name_test",
+    target_under_test = _LIBRARY,
+)

@@ -1,0 +1,8 @@
+compile_klibs:
+atomicfu-linuxx64-0.26.1-cinterop-interop.klib
+atomicfu-linuxx64-0.26.1.klib
+kotlinx-coroutines-core-linuxx64-1.10.2.klib
+link_klibs:
+atomicfu-linuxx64-0.26.1-cinterop-interop.klib
+atomicfu-linuxx64-0.26.1.klib
+kotlinx-coroutines-core-linuxx64-1.10.2.klib

@@ -1,0 +1,2 @@
+# A JVM and Kotlin/Native consumer of rules_kotlin_dependencies (//jvm and //native). Run `bazel test //e2e:smoke` from
+# the repository root, or `bazel test //...` directly in this directory.

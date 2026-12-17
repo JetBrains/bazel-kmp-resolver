@@ -1,0 +1,11 @@
+# A Bazel-managed JDK, independent of the JDK installed on the host.
+common --java_runtime_version=remotejdk_21
+common --tool_java_runtime_version=remotejdk_21
+
+# Route Maven Central downloads through JetBrains Cache Redirector.
+common --downloader_config=../../tools/downloader.cfg
+
+test --test_output=errors
+
+# Machine-local settings, e.g. the repository cache of CI. Not checked in.
+try-import %workspace%/user.bazelrc

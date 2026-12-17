@@ -1,0 +1,21 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load(":klib_files.bzl", "klib_files")
+
+# Check both KLIB sets for each Kotlin/Native target, including AtomicFU's CInterop KLIB.
+[
+    (
+        klib_files(
+            name = "coroutines_{}_klibs".format(platform),
+            library = "@kotlin_deps//{}:org_jetbrains_kotlinx_kotlinx_coroutines_core".format(platform),
+        ),
+        diff_test(
+            name = "coroutines_{}_klibs_test".format(platform),
+            file1 = ":coroutines_{}_klibs".format(platform),
+            file2 = "coroutines_{}_klibs.expected".format(platform),
+        ),
+    )
+    for platform in [
+        "ios_arm64",
+        "linux_x64",
+    ]
+]

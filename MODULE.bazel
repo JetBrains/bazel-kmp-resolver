@@ -23,6 +23,22 @@ bazel_dep(name = "contrib_rules_jvm", version = "0.35.0", dev_dependency = True)
 # Starlark formatting and linting, part of `bazel run //tools/format`.
 bazel_dep(name = "buildifier_prebuilt", version = "10.3.0", dev_dependency = True)
 
+# End-to-end consumer workspace tests (`bazel test //e2e:...`).
+bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
+
+bazel_binaries = use_extension(
+    "@rules_bazel_integration_test//:extensions.bzl",
+    "bazel_binaries",
+    dev_dependency = True,
+)
+bazel_binaries.download(version_file = "//:.bazelversion")
+use_repo(
+    bazel_binaries,
+    "bazel_binaries",
+    "bazel_binaries_bazelisk",
+    "build_bazel_bazel_.bazelversion",
+)
+
 # Hermetic C/C++ toolchain so Bazel does not auto-detect host compilers or Xcode (disabled in .bazelrc).
 bazel_dep(name = "llvm", version = "0.8.27", dev_dependency = True)
 
