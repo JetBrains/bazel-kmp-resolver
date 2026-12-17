@@ -15,6 +15,10 @@ import org.jetbrains.kmp.resolver.http.withAuthenticatingHttpClient
 import org.opentest4j.AssertionFailedError
 import org.opentest4j.FileInfo
 
+private const val MAVEN_CENTRAL = "https://repo1.maven.org/maven2"
+internal const val TEST_MAVEN_CENTRAL =
+    "https://cache-redirector.jetbrains.com/repo1.maven.org/maven2"
+
 object TestResourceReader {
     fun readResource(path: String): InputStream {
         return this::class.java.getResourceAsStream("/$path") ?: error("Resource not found: $path")
@@ -41,7 +45,10 @@ internal suspend fun <T> testMultiplatformResolver(
             MultiplatformResolver(
                 cachePath = cachePath,
                 platforms = platforms,
-                repositories = repositories.map { MavenRepository(it) },
+                repositories =
+                    repositories.map {
+                        MavenRepository(if (it == MAVEN_CENTRAL) TEST_MAVEN_CENTRAL else it)
+                    },
                 httpClient = httpClient,
                 artifactResolver =
                     ArtifactUrlResolver(
@@ -92,8 +99,12 @@ internal fun assertUsingManifest(
     assertEquals(actual, bazelManifestJson.decodeFromString(BazelManifest.serializer(), actualJson))
 
     TestResourceReader.readResource(manifestResourceFilepath).use { expected ->
-        val expectedManifest = expected.readAllBytes()
-        assertEquals(expectedManifest.toString(Charsets.UTF_8), actualJson)
+        // Only artifact URLs use the mirror. askedRepositories records the original test inputs.
+        val expectedManifest = expected.readAllBytes().toString(Charsets.UTF_8)
+        assertEquals(
+            expectedManifest.replace("$MAVEN_CENTRAL/", "$TEST_MAVEN_CENTRAL/"),
+            actualJson,
+        )
     }
 }
 

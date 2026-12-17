@@ -22,6 +22,9 @@ build:msvc --action_env=LIB
 build:msvc --action_env=LIBPATH
 build:msvc --action_env=PATH
 
+# Route Maven Central downloads through JetBrains Cache Redirector.
+common --downloader_config=tools/downloader.cfg
+
 # Show test output for failed tests, which is what one wants on the console and in CI logs.
 test --test_output=errors
 

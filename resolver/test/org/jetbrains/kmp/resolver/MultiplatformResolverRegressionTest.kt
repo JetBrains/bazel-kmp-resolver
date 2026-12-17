@@ -52,7 +52,7 @@ class MultiplatformResolverRegressionTest {
             androidGuava.getArtifacts(MultiplatformLibraryArtifact.Type.Maven.ClasspathJar).single()
         assertEquals(
             listOf(
-                "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android.jar",
+                "$TEST_MAVEN_CENTRAL/com/google/guava/guava/33.3.1-android/guava-33.3.1-android.jar",
             ),
             classpathJar.urls,
         )
