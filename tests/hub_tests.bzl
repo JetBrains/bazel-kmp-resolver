@@ -651,8 +651,118 @@ def _self_dependency_test(ctx):
 
 self_dependency_test = unittest.make(_self_dependency_test)
 
-# Artifact repository names cap at 180 bytes by truncating only the human-readable prefix with `-` before `.{integrity}`.
+def _jvm(name, deps = [], exports = []):
+    """Builds a synthetic `g:<name>:1` JVM variant with a single `ClasspathJar` artifact.
+
+    Args:
+      name: Artifact ID string (used under group `"g"` at version `"1"`).
+      deps: List of versionless `"group:artifact"` private dependency strings.
+      exports: List of versionless `"group:artifact"` exported dependency strings.
+
+    Returns:
+      A manifest variant `dict` for the `"jvm"` platform.
+    """
+    coordinate = "g:{}:1".format(name)
+    jar = _artifact("ClasspathJar", "g", name, "1", "{}-1.jar".format(name))
+    return _variant("jvm", coordinate, coordinate, [jar], deps, exports)
+
+def _jvm_build(variants):
+    """Generates a JVM `BUILD.bazel` string from a list of variant dicts.
+
+    Args:
+      variants: List of JVM manifest variant dicts.
+
+    Returns:
+      The generated `jvm/BUILD.bazel` file contents as a string.
+    """
+    return package_build_file("jvm", {target_name(v["id"]): v for v in variants}, False, {})
+
+def _cycle_prefers_dropping_dep_test(ctx):
+    """Verifies mixed JVM export/dep cycles drop the private `runtime_deps` edge and keep compile `exports`.
+
+    Args:
+      ctx: Unit test rule context (`ctx`).
+
+    Returns:
+      `unittest.end(env)` provider list.
+    """
+    env = unittest.begin(ctx)
+    build = _jvm_build([
+        _jvm("xds", exports = ["g:core", "g:util"]),
+        _jvm("core", deps = ["g:util"], exports = ["g:api"]),
+        _jvm("util", exports = ["g:api", "g:core"]),
+        _jvm("api"),
+    ])
+    asserts.true(env, """\
+    name = "g_core",
+    exports = [":g_api"],
+    jars = ["@g_core_1_jar.sha512-YQ//file"],
+    visibility""" in build, build)
+    asserts.true(env, """\
+    name = "g_util",
+    exports = [":g_api", ":g_core"],
+    jars = ["@g_util_1_jar.sha512-YQ//file"],
+    visibility""" in build, build)
+    asserts.true(env, """\
+    name = "g_xds",
+    exports = [":g_core", ":g_util"],""" in build, build)
+
+    # A 3-node mixed cycle also drops the single private dep regardless of alphabetical order.
+    mixed = _jvm_build([
+        _jvm("a", exports = ["g:b"]),
+        _jvm("b", deps = ["g:c"]),
+        _jvm("c", exports = ["g:a"]),
+    ])
+    asserts.true(env, 'name = "g_a",\n    exports = [":g_b"],' in mixed, mixed)
+    asserts.false(env, "runtime_deps" in mixed, mixed)
+    asserts.true(env, 'name = "g_c",\n    exports = [":g_a"],' in mixed, mixed)
+    return unittest.end(env)
+
+cycle_prefers_dropping_dep_test = unittest.make(_cycle_prefers_dropping_dep_test)
+
+def _cycle_android_and_native_test(ctx):
+    """Verifies dependency cycles are broken on Android (after proxy inlining) and on Kotlin/Native.
+
+    Args:
+      ctx: Unit test rule context (`ctx`).
+
+    Returns:
+      `unittest.end(env)` provider list.
+    """
+    env = unittest.begin(ctx)
+    android = _android_build([
+        _android("a", "Aar", exports = ["g:proxy"]),
+        _android("proxy", exports = ["g:b"]),
+        _android("b", "Aar", deps = ["g:a"]),
+    ])
+    asserts.true(env, """\
+    name = "g_a",
+    aar = "@g_a_aar.sha512-YQ//file",
+    exports = [":g_b"],""" in android, android)
+    asserts.true(env, """\
+    name = "g_b",
+    aar = "@g_b_aar.sha512-YQ//file",
+    visibility""" in android, android)
+
+    native = package_build_file("ios_arm64", {
+        "g_a": _variant("ios_arm64", "g:a:1", "g:a:1", exported = ["g:b"]),
+        "g_b": _variant("ios_arm64", "g:b:1", "g:b:1", dependencies = ["g:a"]),
+    }, False, {})
+    asserts.true(env, 'name = "g_a",\n    exports = [":g_b"],' in native, native)
+    asserts.true(env, 'name = "g_b",\n    visibility' in native, native)
+    return unittest.end(env)
+
+cycle_android_and_native_test = unittest.make(_cycle_android_and_native_test)
+
 def _long_artifact_repository_name_test(ctx):
+    """Verifies long artifact repository names cap at 180 bytes with a `-.` truncation marker and intact integrity digest.
+
+    Args:
+      ctx: Unit test rule context (`ctx`).
+
+    Returns:
+      `unittest.end(env)` provider list.
+    """
     env = unittest.begin(ctx)
     digest = "sha512-" + ("A" * 86)
 
@@ -744,5 +854,7 @@ def hub_test_suite(name):
         shared_artifact_test,
         empty_platform_package_test,
         self_dependency_test,
+        cycle_prefers_dropping_dep_test,
+        cycle_android_and_native_test,
         long_artifact_repository_name_test,
     )
