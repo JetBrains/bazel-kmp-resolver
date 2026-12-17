@@ -12,7 +12,7 @@ class CliNameTest {
      */
     @Test
     fun `compare cliName json`() {
-        val expectFile = Path("testResources/cliName.json")
+        val expectFile = Path("resolver/testResources/cliName.json")
         if (!expectFile.isRegularFile()) error("'cliName.json' does not exist")
 
         val expectContent = expectFile.readText().sanitizedLineEndings()

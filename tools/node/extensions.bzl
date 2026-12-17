@@ -54,7 +54,7 @@ _NODE_DISTRIBUTIONS = [
 NODE_PLATFORMS = [d.name for d in _NODE_DISTRIBUTIONS]
 
 _BUILD = """\
-package(default_visibility = ["@bazel_kmp_resolver//tools/node:__pkg__"])
+package(default_visibility = ["@rules_kotlin_dependencies//tools/node:__pkg__"])
 
 # npm-cli.js needs the rest of the npm package beside it at runtime.
 filegroup(

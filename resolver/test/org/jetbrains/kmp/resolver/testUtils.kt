@@ -107,8 +107,8 @@ internal fun assertUsingManifest(
  * expected file is never modified.
  *
  * The message names the expected file relative to the working directory (the runfiles root under
- * Bazel, so e.g. `testResources/cliName.json`), the saved actual file and the first differing
- * lines, which is what shows up on the console.
+ * Bazel, so e.g. `resolver/testResources/cliName.json`), the saved actual file and the first
+ * differing lines, which is what shows up on the console.
  */
 class FileComparisonFailure
 private constructor(

@@ -7,10 +7,10 @@ import kotlin.io.path.absolutePathString
 import kotlin.io.path.exists
 import kotlin.system.exitProcess
 
-private val directoryNames = listOf("src", "test", "tools")
+private val directoryNames = listOf("resolver/src", "resolver/test", "tools")
 
 /** The Starlark files outside of [directoryNames]. */
-private val rootStarlarkFileNames = listOf("BUILD.bazel", "MODULE.bazel")
+private val rootStarlarkFileNames = listOf("BUILD.bazel", "MODULE.bazel", "resolver/BUILD.bazel")
 
 /**
  * Formats the Starlark files (buildifier, with its default lint warnings fixed) and the Kotlin

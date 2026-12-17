@@ -2,7 +2,7 @@
 filegroup(
     name = "dist",
     srcs = glob(["**"]),
-    visibility = ["@bazel_kmp_resolver//tools/gradle-golden-data:__pkg__"],
+    visibility = ["@rules_kotlin_dependencies//tools/gradle-golden-data:__pkg__"],
 )
 
 exports_files(
@@ -10,5 +10,5 @@ exports_files(
         "bin/gradle",
         "bin/gradle.bat",
     ],
-    visibility = ["@bazel_kmp_resolver//tools/gradle-golden-data:__pkg__"],
+    visibility = ["@rules_kotlin_dependencies//tools/gradle-golden-data:__pkg__"],
 )

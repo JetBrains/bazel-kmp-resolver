@@ -83,8 +83,8 @@ kt_jvm_library(
     ],
 )
 
-# The GraalVM native image of the resolver for the host, `bazel build //:native_image`. Takes minutes and several GB of
-# RAM, hence `manual`: it is not part of `bazel build //...`.
+# The GraalVM native image of the resolver for the host, `bazel build //resolver:native_image`. Takes minutes and
+# several GB of RAM, hence `manual`: it is not part of `bazel build //...`.
 native_image(
     name = "native_image",
     binary_name = "bazel-kmp-resolver",
@@ -99,7 +99,7 @@ native_image(
 )
 
 # Runs the native image against Maven Central and compares the manifest to the golden file.
-# `bazel test //:native_image_test`; `bazel run //:native_image_test` offers to update the golden file.
+# `bazel test //resolver:native_image_test`; `bazel run //resolver:native_image_test` offers to update the golden file.
 java_test(
     name = "native_image_test",
     timeout = "long",

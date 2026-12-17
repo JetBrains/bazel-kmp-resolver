@@ -1,11 +1,22 @@
-module(name = "bazel_kmp_resolver")
+module(
+    name = "rules_kotlin_dependencies",
+    # Stamped by tools/release/stamp.sh when releasing.
+    version = "0.0.0",
+    # Module extension facts (`facts_version`) are new in Bazel 9.2.0.
+    bazel_compatibility = [">=9.2.0"],
+)
 
-bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "bazel_skylib", version = "1.9.2")
+# The generated hubs load java_import and java_library.
 bazel_dep(name = "rules_java", version = "9.9.0")
-bazel_dep(name = "rules_kotlin", version = "2.4.21")
-bazel_dep(name = "rules_jvm_external", version = "7.2")
-bazel_dep(name = "contrib_rules_jvm", version = "0.35.0")
+
+# What only builds and tests the resolver (//resolver) and the tools of this repository is a dev dependency
+# (`dev_dependency = True`), so that it is not part of the module graph of a module depending on this one. That includes
+# this repository's own toolchain registrations, which would otherwise apply to the builds of the dependent module.
+bazel_dep(name = "platforms", version = "1.1.0", dev_dependency = True)
+bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)
+bazel_dep(name = "rules_kotlin", version = "2.4.21", dev_dependency = True)
+bazel_dep(name = "rules_jvm_external", version = "7.2", dev_dependency = True)
+bazel_dep(name = "contrib_rules_jvm", version = "0.35.0", dev_dependency = True)
 
 # Starlark formatting and linting, part of `bazel run //tools/format`.
 bazel_dep(name = "buildifier_prebuilt", version = "10.3.0", dev_dependency = True)
@@ -20,14 +31,17 @@ register_toolchains(
 
 # Kotlin 2.4 language/api and JVM 21 bytecode. The JDK that compiles and runs it is the remote JDK 25 of .bazelrc:
 # the Amper libraries (async-processes 0.14.0, ...) are Java 25 class files.
-register_toolchains("//:kotlin_toolchain")
+register_toolchains(
+    "//resolver:kotlin_toolchain",
+    dev_dependency = True,
+)
 
 # The versions mirror what the former Amper build resolved for the direct dependencies
 # (kotlin-test and the kotlinx-serialization runtime). Transitive versions are resolved by Coursier; kotlin-stdlib
 # and friends end up on 2.4.21, the version of rules_kotlin's bundled compiler.
 # A repository of our own (not the default `maven`) so that the lock file only holds what is listed here: other modules,
 # e.g. protobuf, contribute their artifacts to `maven` and would end up in our lock file otherwise.
-maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven", dev_dependency = True)
 maven.install(
     name = "kmp_maven",
     artifacts = [
@@ -59,13 +73,18 @@ maven.install(
         "org.opentest4j:opentest4j:1.3.0",
     ],
     fail_if_repin_required = True,
-    lock_file = "//:maven_install.json",
+    lock_file = "//resolver:maven_install.json",
     repositories = [
         "https://repo1.maven.org/maven2",
         "https://packages.jetbrains.team/maven/p/amper/amper",
     ],
     # Only the artifacts listed above can be depended on, not their transitive dependencies.
     strict_visibility = True,
+)
+maven.override(
+    name = "kmp_maven",
+    coordinates = "org.jetbrains.kotlin:kotlin-stdlib",
+    target = "@rules_kotlin//kotlin/compiler:kotlin-stdlib",
 )
 use_repo(maven, "kmp_maven")
 
@@ -98,7 +117,7 @@ http_archive(
 )
 
 # GraalVM distributions for building the native image; see tools/native-image.
-graalvm = use_extension("//tools/native-image:extensions.bzl", "graalvm")
+graalvm = use_extension("//tools/native-image:extensions.bzl", "graalvm", dev_dependency = True)
 use_repo(
     graalvm,
     "graalvm_linux_arm64",
