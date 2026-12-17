@@ -393,7 +393,18 @@ def _proxy_boundaries_test(ctx):
     name = "g_user",
     aar = "@g_user_aar.sha512-YQ//file",
     exports = [":g_jar"],""" in build)
-    asserts.true(env, 'runtime_deps = [":g_leaf"]' in build)
+    asserts.true(env, """\
+android_library(
+    name = "g_jar",
+    custom_package = "kotlin.dependencies",
+    deps = [":g_leaf"],
+    exports = [":g_jar-import"],
+    srcs = ["Empty.java"],""" in build)
+    asserts.true(env, """\
+java_import(
+    name = "g_jar-import",
+    jars = ["@g_jar_jar.sha512-YQ//file"],
+    visibility = ["//visibility:private"],""" in build)
     asserts.true(env, """\
 android_library(
     name = "g_private",
@@ -403,6 +414,115 @@ android_library(
     return unittest.end(env)
 
 proxy_boundaries_test = unittest.make(_proxy_boundaries_test)
+
+def _android_jar_to_aar_test(ctx):
+    """Verifies Android JARs reaching an AAR or override wrap `java_import` in `android_library` to preserve providers.
+
+    Args:
+      ctx: Unit test rule context (`ctx`).
+
+    Returns:
+      `unittest.end(env)` provider list.
+    """
+    env = unittest.begin(ctx)
+
+    # Direct exported JAR -> AAR, multi-hop JAR -> JAR -> AAR, private JAR -> AAR, proxy -> wrapped JAR, and a pure JAR.
+    build = _android_build([
+        _android("top_jar", "ClasspathJar", exports = ["g:mid_jar"]),
+        _android("mid_jar", "ClasspathJar", exports = ["g:leaf_aar"]),
+        _android("priv_jar", "ClasspathJar", deps = ["g:leaf_aar"]),
+        _android("proxy", exports = ["g:mid_jar", "g:pure_jar"]),
+        _android("pure_jar", "ClasspathJar"),
+        _android("leaf_aar", "Aar"),
+    ])
+    asserts.true(env, """\
+android_library(
+    name = "g_mid_jar",
+    custom_package = "kotlin.dependencies",
+    exports = [":g_mid_jar-import", ":g_leaf_aar"],
+    visibility = ["//visibility:public"],
+)
+
+# g:mid_jar:1
+java_import(
+    name = "g_mid_jar-import",
+    jars = ["@g_mid_jar_jar.sha512-YQ//file"],
+    visibility = ["//visibility:private"],
+)""" in build, build)
+    asserts.true(env, """\
+android_library(
+    name = "g_top_jar",
+    custom_package = "kotlin.dependencies",
+    exports = [":g_top_jar-import", ":g_mid_jar"],
+    visibility = ["//visibility:public"],
+)""" in build, build)
+    asserts.true(env, """\
+android_library(
+    name = "g_priv_jar",
+    custom_package = "kotlin.dependencies",
+    deps = [":g_leaf_aar"],
+    exports = [":g_priv_jar-import"],
+    srcs = ["Empty.java"],
+    visibility = ["//visibility:public"],
+)""" in build, build)
+    asserts.true(env, """\
+android_library(
+    name = "g_proxy",
+    custom_package = "kotlin.dependencies",
+    exports = [":g_mid_jar", ":g_pure_jar"],
+    visibility = ["//visibility:public"],
+)""" in build, build)
+    asserts.true(env, """\
+java_import(
+    name = "g_pure_jar",
+    jars = ["@g_pure_jar_jar.sha512-YQ//file"],
+    visibility = ["//visibility:public"],
+)""" in build, build)
+
+    # A JAR depending on an overridden coordinate is also wrapped, even when no AAR is present.
+    overridden_dep = _android_build([
+        _android("consumer_jar", "ClasspathJar", exports = ["g:replaced"]),
+        _android("replaced", "ClasspathJar"),
+    ], {"g:replaced": "@replacement//:android_lib"})
+    asserts.true(env, 'load("@rules_android//rules:rules.bzl", "android_library")' in overridden_dep, overridden_dep)
+    asserts.true(env, 'load("@rules_java//java:java_import.bzl", "java_import")' in overridden_dep, overridden_dep)
+    asserts.true(env, """\
+android_library(
+    name = "g_consumer_jar",
+    custom_package = "kotlin.dependencies",
+    exports = [":g_consumer_jar-import", ":g_replaced"],""" in overridden_dep, overridden_dep)
+
+    # Overriding a wrapped JAR itself renames only the android_library wrapper; the private java_import stays intact.
+    overridden_wrapper = _android_build([
+        _android("wrapper", "ClasspathJar", exports = ["g:leaf_aar"]),
+        _android("leaf_aar", "Aar"),
+    ], {"g:wrapper": "@replacement//:wrapper"})
+    asserts.true(env, 'name = "g_wrapper",\n    actual = "@replacement//:wrapper",' in overridden_wrapper, overridden_wrapper)
+    asserts.true(env, """\
+android_library(
+    name = "original_g_wrapper",
+    custom_package = "kotlin.dependencies",
+    exports = [":g_wrapper-import", ":g_leaf_aar"],""" in overridden_wrapper, overridden_wrapper)
+    asserts.true(env, 'name = "g_wrapper-import",' in overridden_wrapper, overridden_wrapper)
+
+    # Source jars stay attached to the private java_import when fetch_sources is enabled.
+    with_sources = package_build_file("android", {
+        "g_jar": _variant("android", "g:jar:1", "g:jar:1", [
+            _artifact("ClasspathJar", "g", "jar", "1", "jar-1.jar"),
+            _artifact("SourceJar", "g", "jar", "1", "jar-1-sources.jar"),
+        ], exported = ["g:aar"]),
+        "g_aar": _android("aar", "Aar"),
+    }, True, {})
+    asserts.true(env, """\
+java_import(
+    name = "g_jar-import",
+    jars = ["@g_jar_1_jar.sha512-YQ//file"],
+    srcjar = "@g_jar_1_sources_jar.sha512-YQ//file",
+    visibility = ["//visibility:private"],
+)""" in with_sources, with_sources)
+    return unittest.end(env)
+
+android_jar_to_aar_test = unittest.make(_android_jar_to_aar_test)
 
 def _hub_contents_test(ctx):
     """Verifies `hub_contents` creates per-install hubs while deduplicating shared artifact repositories.
@@ -845,6 +965,7 @@ def hub_test_suite(name):
         proxy_visibility_test,
         proxy_override_test,
         proxy_boundaries_test,
+        android_jar_to_aar_test,
         hub_contents_test,
         aar_import_load_test,
         override_test,
