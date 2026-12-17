@@ -3,3 +3,7 @@ dist
 .idea
 .kotlin
 build
+
+# Local scratch directory for standalone QA and bug-reproduction Bazel workspaces.
+# Ignored so nested MODULE.bazel/BUILD.bazel files under qa-cases/ are excluded from root Bazel commands (e.g. `bazel test //...`).
+qa-cases

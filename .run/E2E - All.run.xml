@@ -1,0 +1,14 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="E2E - All" type="BazelRunConfigurationType" folderName="E2E">
+    <bsp-state handler-provider-id="GenericTestHandlerProvider" check-visibility="true">
+      <bsp-target>@//e2e:smoke_test</bsp-target>
+      <bsp-target>@//e2e:rules_android_not_loaded_test</bsp-target>
+      <bsp-target>@//e2e:smoke_refresh_test</bsp-target>
+      <bsp-target>@//e2e:android_test</bsp-target>
+      <bsp-target>@//e2e:rules_kotlin_test</bsp-target>
+      <bsp-target>@//e2e:long_artifact_repo_name_test</bsp-target>
+      <handler-state />
+    </bsp-state>
+    <method v="2" />
+  </configuration>
+</component>

@@ -1,0 +1,9 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Native Image Test" type="BazelRunConfigurationType">
+    <bsp-state handler-provider-id="GenericTestHandlerProvider" check-visibility="true">
+      <bsp-target>@//resolver:native_image_test</bsp-target>
+      <handler-state />
+    </bsp-state>
+    <method v="2" />
+  </configuration>
+</component>

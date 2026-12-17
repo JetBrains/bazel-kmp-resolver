@@ -40,3 +40,7 @@ user.bazelrc
 
 # The manifest of a resolver run in the workspace root; write it to build/ instead (see README.md).
 /manifest.json
+
+# Local scratch directory for standalone QA and bug-reproduction Bazel workspaces.
+# Kept untracked while investigating issues locally before filing them or promoting cases into e2e/.
+/qa-cases/
