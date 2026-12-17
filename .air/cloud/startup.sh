@@ -42,8 +42,8 @@ healthcheck() {
   echo 'Fetching the GraalVM archives of all platforms...'
   bazel fetch //tools/native-image:all_graalvm_archives
   echo 'Building and testing the GraalVM native image...'
-  bazel build //:native_image
-  bazel test //:native_image_test
+  bazel build //resolver:native_image
+  bazel test //resolver:native_image_test
   echo 'Environment checks completed.'
 }
 

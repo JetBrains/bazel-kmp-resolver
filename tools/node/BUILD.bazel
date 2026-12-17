@@ -1,7 +1,7 @@
 load("//tools/platforms:defs.bzl", "select_tool")
 load(":extensions.bzl", "NODE_PLATFORMS")
 
-package(default_visibility = ["//:__pkg__"])
+package(default_visibility = ["//resolver:__pkg__"])
 
 # Each entry point carries the distribution in its runfiles.
 alias(

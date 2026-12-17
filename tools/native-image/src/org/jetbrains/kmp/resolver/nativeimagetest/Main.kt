@@ -17,8 +17,8 @@ import kotlin.system.exitProcess
  * manifest serialization of the shipped binary are all exercised, and the manifest it writes is
  * compared to a golden file.
  *
- * Arguments (runfiles paths, see `//:native_image_test`): `--binary=`, `--node=`, `--npm-cli-js=`,
- * `--golden=`.
+ * Arguments (runfiles paths, see `//resolver:native_image_test`): `--binary=`, `--node=`,
+ * `--npm-cli-js=`, `--golden=`.
  *
  * Under `bazel run` with a console and `BUILD_WORKSPACE_DIRECTORY` the golden file in the source
  * tree can be updated interactively.
@@ -147,7 +147,8 @@ private const val MAVEN_CENTRAL = "https://cache-redirector.jetbrains.com/repo1.
 
 private const val COROUTINES = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
 
-private const val GOLDEN_WORKSPACE_PATH = "testResources/manifest-coroutines_ios_wasmjs_jvm.json"
+private const val GOLDEN_WORKSPACE_PATH =
+    "resolver/testResources/manifest-coroutines_ios_wasmjs_jvm.json"
 
 /**
  * Since JDK 22 `System.console()` is also non-null without a terminal, and `Console.isTerminal()`

@@ -1,0 +1,29 @@
+name: rules_kotlin integration
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  jvm-and-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read pinned Bazelisk version
+        id: bazelisk
+        shell: bash
+        run: echo "version=$(tr -d '\r\n' < .bazeliskversion)" >> "$GITHUB_OUTPUT"
+      - name: Set up Bazelisk
+        uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-version: ${{ steps.bazelisk.outputs.version }}
+          bazelisk-cache: true
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: Test the Kotlin JVM, Android, and APK consumers
+        run: |
+          test -d "$ANDROID_HOME/platforms"
+          bazel test //e2e:rules_kotlin

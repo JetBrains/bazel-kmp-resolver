@@ -47,7 +47,7 @@ _GRAALVM_ARCHIVES = [
 GRAALVM_PLATFORMS = [archive.name for archive in _GRAALVM_ARCHIVES]
 
 _BUILD = """\
-package(default_visibility = ["@bazel_kmp_resolver//tools/native-image:__pkg__"])
+package(default_visibility = ["@rules_kotlin_dependencies//tools/native-image:__pkg__"])
 
 # The whole GraalVM home, so that the native image is rebuilt when the GraalVM changes.
 filegroup(

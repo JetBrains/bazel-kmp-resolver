@@ -1,0 +1,4 @@
+exports_files(
+    ["downloader.cfg"],
+    visibility = ["//e2e:__pkg__"],
+)

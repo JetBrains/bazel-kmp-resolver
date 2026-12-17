@@ -35,14 +35,15 @@ jobs:
         with:
           bazelisk-version: ${{ steps.bazelisk.outputs.version }}
           bazelisk-cache: true
-          bazelrc: import %workspace%/ci.bazelrc
+          # try-import so the e2e/ sub-workspaces (which have no ci.bazelrc) do not fail to load it.
+          bazelrc: try-import %workspace%/ci.bazelrc
           cache-save: ${{ env.SAVE_CACHES }}
       - name: Restore Bazel repository cache (Maven artifacts, Node.js, ktfmt)
         id: repository-cache
         uses: actions/cache/restore@v6
         with:
           path: .bazel-repository-cache
-          key: bazel-repository-test-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'maven_install.json', 'tools/**/extensions.bzl') }}
+          key: bazel-repository-test-${{ hashFiles('MODULE.bazel', 'MODULE.bazel.lock', 'resolver/maven_install.json', 'tools/**/extensions.bzl') }}
           restore-keys: bazel-repository-test-
       - name: Check formatting
         run: bazel run //tools/format -- --check
@@ -105,25 +106,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux-x64
+          - platform: linux_x64
             runner: ubuntu-24.04
-            executable_extension: ""
-          - platform: linux-arm64
+          - platform: linux_arm64
             runner: ubuntu-24.04-arm
-            executable_extension: ""
-          - platform: macos-x64
+          - platform: macos_x64
             runner: macos-15-intel
-            executable_extension: ""
-          - platform: macos-arm64
+          - platform: macos_arm64
             runner: macos-15
-            executable_extension: ""
-          - platform: windows-x64
+          - platform: windows_x64
             runner: windows-2025
-            executable_extension: ".exe"
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
+    env:
+      # Prevent Git Bash (MSYS2) on Windows from rewriting Bazel labels like `//resolver:native_image` as POSIX paths.
+      MSYS2_ARG_CONV_EXCL: "*"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -139,20 +138,41 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
       - name: Build native image
-        run: bazel build //:native_image
+        run: bazel build //resolver:native_image
       - name: Test native binary
-        run: bazel test //:native_image_test
+        run: bazel test //resolver:native_image_test
+      - name: End-to-end tests of the rules
+        # Smoke tests, rules_android lazy-load check, and fresh-resolution refresh with the native binary just built.
+        # Android only on linux_x64: this job uploads the binaries a release needs, and an SDK quirk of one runner
+        # image must not block a release.
+        if: runner.os != 'Windows'
+        env:
+          RULES_KOTLIN_DEPENDENCIES_REPOSITORY_CACHE: ${{ github.workspace }}/.bazel-repository-cache
+        run: |
+          targets=(//e2e:smoke //e2e:rules_android_not_loaded //e2e:smoke_refresh //e2e:long_artifact_repo_name)
+          if [ "${{ matrix.platform }}" = linux_x64 ]; then targets+=(//e2e:android); fi
+          bazel test "${targets[@]}"
+      - name: End-to-end tests of the rules from the checked-in facts (Windows)
+        # Check that the facts resolved on another host work on Windows. Windows is unverified until this has been
+        # seen green, hence continue-on-error.
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        env:
+          RULES_KOTLIN_DEPENDENCIES_REPOSITORY_CACHE: ${{ github.workspace }}/.bazel-repository-cache
+        run: bazel test //e2e:smoke //e2e:rules_android_not_loaded //e2e:long_artifact_repo_name
       - name: Copy the native binary out of bazel-bin
+        id: native_binary
         # bazel-bin is a symlink (a junction on Windows), which upload-artifact does not reliably follow.
         run: |
           mkdir -p dist
-          cp "$(bazel cquery --output=files //:native_image)" dist/
-          ls -l dist
+          binary="$(bazel cquery --output=files //resolver:native_image | tr -d '\r')"
+          cp "$binary" dist/
+          echo "path=dist/$(basename "$binary")" >> "$GITHUB_OUTPUT"
       - name: Upload native binary artifact
         uses: actions/upload-artifact@v7
         with:
           name: bazel-kmp-resolver-${{ matrix.platform }}
-          path: dist/bazel-kmp-resolver-${{ matrix.platform }}${{ matrix.executable_extension }}
+          path: ${{ steps.native_binary.outputs.path }}
           if-no-files-found: error
           retention-days: 7
       - name: Upload test logs

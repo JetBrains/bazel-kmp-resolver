@@ -1,0 +1,7 @@
+# The implementation of the extension and its rules; not a public API.
+
+filegroup(
+    name = "files",
+    srcs = glob(["*"]),
+    visibility = ["//:__pkg__"],
+)

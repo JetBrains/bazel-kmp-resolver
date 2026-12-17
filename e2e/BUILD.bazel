@@ -1,0 +1,42 @@
+load(":integration.bzl", "e2e_integration_test")
+
+# Tests e2e/smoke from checked-in lockfile facts (no resolver download/run).
+e2e_integration_test(
+    name = "smoke",
+    workspace = "smoke",
+)
+
+# Verifies that JVM and Kotlin/Native consumers (e2e/smoke) do not load rules_android.
+e2e_integration_test(
+    name = "rules_android_not_loaded",
+    test_runner = "//tools/e2e:RulesAndroidNotLoadedTest",
+    workspace = "smoke",
+)
+
+# Re-resolves e2e/smoke with the freshly built native image and verifies the checked-in facts
+# reproduce identically under --lockfile_mode=error.
+e2e_integration_test(
+    name = "smoke_refresh",
+    refresh_with_native_image = True,
+    workspace = "smoke",
+)
+
+# Tests the Android consumer workspace (aar_import build test and redirect analysis test) from checked-in facts.
+# Requires ANDROID_HOME.
+e2e_integration_test(
+    name = "android",
+    workspace = "android",
+)
+
+# Tests the rules_kotlin JVM, Android, and APK consumer workspace from checked-in facts.
+# Requires ANDROID_HOME.
+e2e_integration_test(
+    name = "rules_kotlin",
+    workspace = "rules_kotlin",
+)
+
+# Regression test for long artifact repository names (truncation below POSIX NAME_MAX) and fetch_sources.
+e2e_integration_test(
+    name = "long_artifact_repo_name",
+    workspace = "long_artifact_repo_name",
+)

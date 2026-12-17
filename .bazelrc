@@ -22,6 +22,9 @@ build:msvc --action_env=LIB
 build:msvc --action_env=LIBPATH
 build:msvc --action_env=PATH
 
+# Route Maven Central downloads through JetBrains Cache Redirector.
+common --downloader_config=tools/downloader.cfg
+
 # Show test output for failed tests, which is what one wants on the console and in CI logs.
 test --test_output=errors
 
@@ -29,6 +32,11 @@ test --test_output=errors
 # for real (enforced in the CI test job). Linux only: the linux-sandbox keeps a loopback device, which the local HTTP
 # servers of the hermetic tests bind to, while the macOS sandbox without network denies binding even to loopback.
 build:linux --sandbox_default_allow_network=false
+
+# Consumer workspaces under e2e/ are tested by //e2e via rules_bazel_integration_test, not as root packages.
+# Update with `bazel run @rules_bazel_integration_test//tools:update_deleted_packages`.
+build --deleted_packages=e2e/android,e2e/long_artifact_repo_name,e2e/rules_kotlin/android,e2e/rules_kotlin/jvm,e2e/smoke,e2e/smoke/jvm,e2e/smoke/native
+query --deleted_packages=e2e/android,e2e/long_artifact_repo_name,e2e/rules_kotlin/android,e2e/rules_kotlin/jvm,e2e/smoke,e2e/smoke/jvm,e2e/smoke/native
 
 # Machine-local overrides, e.g. `build --credential_helper=...`. Not checked in.
 try-import %workspace%/user.bazelrc

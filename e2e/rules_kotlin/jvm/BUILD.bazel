@@ -1,0 +1,11 @@
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_test")
+
+kt_jvm_test(
+    name = "coroutines_test",
+    srcs = ["CoroutinesTest.kt"],
+    test_class = "example.CoroutinesTest",
+    deps = [
+        "@kotlin_deps//jvm:junit_junit",
+        "@kotlin_deps//jvm:org_jetbrains_kotlinx_kotlinx_coroutines_core",
+    ],
+)

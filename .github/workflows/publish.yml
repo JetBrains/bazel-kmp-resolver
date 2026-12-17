@@ -93,21 +93,40 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare-release.outputs.release_sha }}
       - name: Download native binary artifacts
         uses: actions/download-artifact@v7
         with:
           pattern: bazel-kmp-resolver-*
           path: build/native-image-release
           merge-multiple: true
-      - name: Upload native binaries
+      - name: Pack the rules
+        # The rules of the release default to the resolver of the same release: stamp its version and the checksums of
+        # the binaries into the sources, then pack only the module's public files under rules_kotlin_dependencies-<tag>/
+        # (excluding dev-only packages such as resolver/, tests/, tools/, and e2e/).
+        env:
+          TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
+        shell: bash
+        run: |
+          tools/release/stamp.sh "$TAG_NAME" build/native-image-release
+          prefix="rules_kotlin_dependencies-$TAG_NAME"
+          mkdir -p "build/rules-release/$prefix"
+          git ls-files -z -- MODULE.bazel BUILD.bazel extensions.bzl klib.bzl private LICENSE README.md docs \
+            | tar --null -T - -cf - \
+            | tar -xf - -C "build/rules-release/$prefix"
+          tar -czf "build/native-image-release/$prefix.tar.gz" -C build/rules-release "$prefix"
+      - name: Upload native binaries and the rules
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
         shell: bash
         run: |
-          for binary in build/native-image-release/bazel-kmp-resolver-*; do
-            test -f "$binary"
-            gh release upload "$TAG_NAME" "$binary" --repo "$GITHUB_REPOSITORY"
+          for asset in build/native-image-release/bazel-kmp-resolver-* build/native-image-release/rules_kotlin_dependencies-*.tar.gz; do
+            test -f "$asset"
+            gh release upload "$TAG_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
           done
       - name: Verify release assets
         env:
@@ -120,6 +139,7 @@ jobs:
             bazel-kmp-resolver-macos-x64
             bazel-kmp-resolver-macos-arm64
             bazel-kmp-resolver-windows-x64.exe
+            "rules_kotlin_dependencies-$TAG_NAME.tar.gz"
           )
 
           actual_assets="$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"

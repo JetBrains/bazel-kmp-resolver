@@ -1,123 +1,119 @@
-# bazel-kmp-resolver
+# rules_kotlin_dependencies
 
-A resolver of Kotlin Multiplatform dependencies that produces a manifest of that resolution, to be used notably in Bazel
-repository rules
+Kotlin Multiplatform Maven dependencies for Bazel (Bazel 9.2.0+). The `kotlin_dependencies` module extension resolves
+Maven coordinates for JVM, Android, and Kotlin/Native platforms via [bazel-kmp-resolver](resolver/README.md) and stores
+the resolution in `MODULE.bazel.lock`.
 
-## Usage
+## Quick start
 
-The resolver is not meant to be use standalone, it will be used in a Bazel repository rule.
+Until the module is published to BCR, load it from a [GitHub release](https://github.com/JetBrains/bazel-kmp-resolver/releases)
+archive in `MODULE.bazel`:
 
-But you could try it out by running:
+```starlark
+bazel_dep(name = "rules_kotlin_dependencies")
+archive_override(
+    module_name = "rules_kotlin_dependencies",
+    strip_prefix = "rules_kotlin_dependencies-<tag>",
+    urls = ["https://github.com/JetBrains/bazel-kmp-resolver/releases/download/<tag>/rules_kotlin_dependencies-<tag>.tar.gz"],
+    sha256 = "...",
+)
 
-```shell
-bazel run //:bazel-kmp-resolver -- --output-manifest-file="$PWD/build/kmp-local-cache/manifest.json" --cache-dir="$PWD/build/kmp-local-cache" --repository=https://repo1.maven.org/maven2 --repository=https://dl.google.com/dl/android/maven2 --repository-credentials-file="$PWD/testResources/credentials.json" --coordinate=io.ktor:ktor-client-cio:3.5.0 --platform=jvm --platform=android
+kotlin_dependencies = use_extension("@rules_kotlin_dependencies//:extensions.bzl", "kotlin_dependencies")
+kotlin_dependencies.install(
+    name = "kotlin_deps",  # hub repo name ("kotlin_deps" by default)
+    coordinates = ["org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"],
+    platforms = ["jvm", "ios_arm64"],  # ["jvm"] by default
+    repositories = ["https://repo1.maven.org/maven2"],  # Maven Central (+ Google Maven for Android) by default
+    substitutions = {"group:artifact": "group:artifact:version"},  # optional
+    fetch_sources = False,  # download JVM/Android source jars as `srcjar`
+)
+use_repo(kotlin_dependencies, "kotlin_deps")
 ```
 
-The `wasmjs` platform additionally needs `--node-executable` and `--npm-cli-js` (absolute paths of a Node.js executable
-and its `npm-cli.js`).
+- **Coordinates:** `group:artifact:version`, `bom:group:artifact:version` for a Maven BOM, or versionless
+  `group:artifact` when a BOM in the same hub supplies the version. Classifiers and packaging are not supported.
+- **Merging across modules:** `install` tags with the same `name` share one hub — coordinates, platforms,
+  substitutions (conflicting ones fail), and `fetch_sources` are merged; repositories keep first-seen order. Setting
+  `repositories` replaces the defaults (include Maven Central explicitly if you still need it).
+- **Custom resolver binary:** Use `kotlin_dependencies.resolver(urls = {...}, sha256 = {...})` in the root module to
+  override the pinned binary per host (`linux_x64`, `linux_arm64`, `macos_x64`, `macos_arm64`, `windows_x64`,
+  `windows_arm64`; `https://` requires `sha256`, `file://` does not; `windows_arm64` has no pinned release). For local
+  development, pass `--repo_env=KOTLIN_DEPENDENCIES_RESOLVER_URL=file:///abs/path/to/bazel-kmp-resolver`.
 
-`bazel run` starts the program in its runfiles directory, so pass absolute paths (`$PWD/...`) for every file or
-directory argument.
+## Generated targets
 
-### Authentication
+Each hub has one package per requested platform, with one target per library named after its sanitized versionless
+`group:artifact` (omitted on platforms where the library does not exist):
 
-Private repositories are authenticated in two ways, both optional:
+- `@kotlin_deps//jvm:<group>_<artifact>` (e.g. `@kotlin_deps//jvm:org_jetbrains_kotlinx_kotlinx_coroutines_core`):
+  `java_import` with exported dependencies in `exports` and others in `runtime_deps`
+  ([why `java_import`](docs/multiplatform-dependencies.md#why-we-keep-java_import-for-now)).
+- `@kotlin_deps//android:<group>_<artifact>`: `aar_import` for AARs, or `java_import` (wrapped in `android_library`
+  when transitively depending on an AAR or override). Artifact-less proxy variants are inlined to preserve Android
+  providers ([details](docs/android-redirects.md)).
+- `@kotlin_deps//<native_target>:<group>_<artifact>` (e.g. `ios_arm64`): `klib_import` providing the provisional
+  `KlibInfo` (`compile_klibs`, `link_klibs`) from `//:klib.bzl` ([multiplatform roadmap](docs/multiplatform-dependencies.md)).
 
-- `--repository-credentials-file`: a JSON list of `{"repositoryUrl", "username", "password"}` entries, sent as basic
-  authentication with the requests under each repository URL (Bazel's `kmp.bzl` fills it from `NETRC`).
-- `--credential-helper=[scope=]path`: a [Bazel credential helper](https://github.com/EngFlow/credential-helper-spec),
-  run as `path get` with `{"uri": "..."}` on its standard input, whose `headers` are added to every request of a matching
-  host. The syntax and matching rules are those of Bazel's `--credential_helper` (`%workspace%` is not expanded, the
-  caller passes an absolute path or a name found on `PATH`). Answers are cached per URI until their `expires` timestamp,
-  or for `--credential-helper-cache-duration-ms` (30 minutes) without one; a helper not answering within
-  `--credential-helper-timeout-ms` (10 seconds), exiting with an error, or printing an invalid answer fails the
-  resolution.
+Artifacts are downloaded lazily via `http_file` and [shared across hubs and platforms](docs/artifact-identity.md) by
+group, filename, and checksum. Kotlin/JS and Kotlin/Wasm (`js`, `wasm_js`) are not supported yet.
 
-Both go through the same HTTP client, which authenticates every request of the resolver: a host a helper applies to is
-authenticated by that helper alone, even when it returns no header, and the credentials file serves the other hosts,
-as in Bazel.
+For a complete `rules_kotlin` JVM + Android setup (including APK packaging), see [e2e/rules_kotlin](e2e/rules_kotlin).
 
-## Building
+### Android notes
 
-Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Use the version in `.bazeliskversion` to
-match CI and the cloud installer. Bazelisk reads `.bazelversion` to select [Bazel](https://bazel.build).
-Bazel downloads the JDKs, Node.js, ktfmt and GraalVM. Building the native image also requires a C toolchain.
+- `@<hub>//android` loads `rules_android` only when an AAR or Android wrapper is needed. Declare your own `bazel_dep`
+  on `rules_android` if your `BUILD` files use Android rules directly.
+- Set `ANDROID_HOME` to an Android SDK for Android builds (leave it unset on JVM-only builds). If Bazel defaults to
+  Java 11 for tools, add `common --tool_java_language_version=17` to `.bazelrc` for `rules_android` 0.8.2.
+- **Known limitation:** If a single Android variant contains multiple AARs or an AAR plus classpath JARs, only the
+  first AAR is imported (source JARs still work when `fetch_sources = True`).
 
-```shell
-bazel build //...
+## Overriding a library with a Bazel target
+
+To replace a resolved library with an existing Bazel target — for example, pointing `kotlin-stdlib` at the
+`rules_kotlin` toolchain JAR — add an `override` tag:
+
+```starlark
+kotlin_dependencies.override(
+    coordinates = "org.jetbrains.kotlin:kotlin-stdlib",
+    platforms = ["jvm", "android"],
+    target = "@rules_kotlin//kotlin/compiler:kotlin-stdlib",
+)
 ```
 
-## Formatting
+- Matches versionless `group:artifact` (including transitive dependencies). `name` defaults to `"kotlin_deps"`;
+  omitting `platforms` applies to every installed platform where the library exists.
+- Root module overrides take precedence over dependency modules; conflicts at the same priority fail.
+- Turns the hub target into a public `alias` to `target` (the original target remains available as
+  `original_<target_name>` if your replacement wraps it).
+- Does not affect Maven resolution or lockfile facts; use `install(substitutions = ...)` to change resolution instead.
 
-The formatter runs ktfmt (kotlinlang style) on Kotlin sources and Buildifier on Starlark files
-(`BUILD.bazel`, `*.bzl`, `MODULE.bazel`). It fixes lint warnings where possible and reports the rest.
-The native ktfmt binary is available on linux-x64, macos-arm64 and windows-x64.
+## Lockfile and credentials
 
-```shell
-bazel run //tools/format            # format the sources in place
-bazel run //tools/format -- --check # fail on formatting issues or lint warnings
+Check `MODULE.bazel.lock` into version control. Resolution facts are keyed by sorted coordinates and platforms,
+ordered repositories, and substitutions — independent of host OS and resolver binary — so developers and CI reuse
+locked resolutions without downloading the resolver.
+
+- **Refresh locked resolutions** (e.g. for dynamic versions or after a resolver upgrade):
+  `bazel mod deps --repo_env=KOTLIN_DEPENDENCIES_REFRESH=1`
+- **CI enforcement:** `--lockfile_mode=error` fails if any install lacks a fact (the extension still resolves once
+  before Bazel reports the lockfile mismatch).
+- **Credentials:** The resolver authenticates private repositories using `login`/`password` entries from `$NETRC` (or
+  `~/.netrc`) and never stores credentials in `MODULE.bazel.lock`. Artifact downloads use Bazel's own downloader
+  (`--credential_helper` and token-only netrc entries apply there, not to the resolver).
+
+## Development
+
+Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel` to use the pinned Bazel version.
+
+```bash
+bazel run //tools/format              # Format Kotlin and Starlark (pass -- --check to verify)
+bazel build //...                     # Build rules and resolver
+bazel test //...                      # Run Starlark and resolver tests
+bazel test //e2e:smoke                # Run an e2e workspace test (see e2e/BUILD.bazel for all)
+bazel test //e2e:smoke_refresh        # Build native_image and verify fresh resolution matches lockfile
 ```
 
-## Tests
-
-```shell
-bazel test //...                              # all tests, one Bazel target per test class
-bazel test //:CliNameTest                     # a single test class
-bazel test //:CliNameTest --test_filter='CliNameTest#cliName is unique'  # a single test method
-```
-
-`--test_filter` is matched against `<fully qualified class>#<method>` (see `PatternFilter` of contrib_rules_jvm):
-
-- Without `#` it is a regular expression searched anywhere in that string: `--test_filter=CliNameTest` runs a class,
-  `--test_filter='cliName is unique'` runs the methods whose name contains the text.
-- With `#` the method part must be the complete method name: `--test_filter='CliNameTest#cliName is unique'`.
-- Several methods of a class: `--test_filter='CliNameTest#cliName is unique,compare cliName json'`.
-- The characters `( ) { } * + ? ^ $` are matched literally, so backticked Kotlin names with spaces or parentheses work, but `.*`
-  is not a wildcard (`.`, `[...]` and `|` are still regular expression syntax).
-
-A filter that matches no test passes with an empty report.
-
-Bazel compiles the tests together and creates one target for each `test/**/*Test.kt` file. Match the file name
-to the class name and the directory to its package. For example, `test/org/jetbrains/kmp/resolver/CliNameTest.kt`
-becomes `//:CliNameTest`. Give each test class a unique name and keep helpers in files without the `Test.kt` suffix.
-
-When a golden-data comparison fails, the diff files are written to `bazel-testlogs/<target>/test.outputs/`.
-
-In `BUILD.bazel`, list tests that contact external repositories in `_NETWORK_TESTS` and tests that need Bazel's
-Node.js distribution in `_NODE_TESTS`. The Linux sandbox limits tests without the `requires-network` tag to loopback.
-
-## Native image
-
-Building the GraalVM native image takes minutes and is not part of `//...`:
-
-```shell
-bazel build //:native_image   # bazel-bin/bazel-kmp-resolver-<os>-<arch>[.exe]
-bazel test //:native_image_test
-bazel run //:native_image_test  # interactive: offers to update the golden manifest
-```
-
-Install the Xcode command line tools on macOS, GCC and zlib headers on Linux, or MSVC on Windows.
-On Windows, use a Visual Studio Developer Command Prompt and add `--config=msvc` to each native image
-command, e.g. `bazel test --config=msvc //:native_image_test`. This forwards `INCLUDE`, `LIB`, `LIBPATH`
-and `PATH` for that invocation.
-
-Bazel builds the image locally and keeps it out of the disk and remote caches. Run `bazel clean` after changing
-the host compiler, linker, SDK or system libraries, since Bazel cannot detect those changes.
-
-To share the GraalVM downloads between machines or CI jobs, fetch all archives into a repository cache and pass
-it to later builds:
-
-```shell
-bazel fetch //tools/native-image:all_graalvm_archives --repository_cache=/path/to/cache
-bazel build //:native_image --repository_cache=/path/to/cache
-```
-
-## Gradle golden data
-
-The resolver tests compare their results with checked-in snapshots from the [Gradle test projects](testResources/gradleProjects).
-Only regenerating those snapshots requires Gradle. Bazel downloads the pinned Gradle distribution and JDK.
-With Android SDK platform 37 installed, run the following command to refresh the snapshots.
-
-```shell
-bazel run //tools/gradle-golden-data
-```
+For faster e2e iteration, run `bazel test //... --lockfile_mode=error` inside a consumer directory under `e2e/`.
+See [resolver/README.md](resolver/README.md) for running the resolver CLI, test filtering, native image builds, and
+Gradle golden data, and [CONTRIBUTING.md](CONTRIBUTING.md) for release and resolver-pinning instructions.

@@ -2,7 +2,7 @@ load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
 load("//tools/platforms:defs.bzl", "select_tool")
 load(":extensions.bzl", "GRAALVM_PLATFORMS")
 
-package(default_visibility = ["//:__pkg__"])
+package(default_visibility = ["//resolver:__pkg__"])
 
 # Keep GraalVM downloads out of wildcard builds.
 alias(

@@ -8,8 +8,9 @@ import kotlin.system.exitProcess
 
 /**
  * Regenerates the golden data the resolver tests compare against: runs the `resolveDependencies`
- * task of the checked-in Gradle test projects in `testResources/gradleProjects` of the workspace,
- * which writes the resolved artifact graphs and hashes into their 'golden-data' directories.
+ * task of the checked-in Gradle test projects in `resolver/testResources/gradleProjects` of the
+ * workspace, which writes the resolved artifact graphs and hashes into their 'golden-data'
+ * directories.
  *
  * Gradle is the pinned distribution from the runfiles (`@gradle`), run on the JDK this tool runs
  * on, so neither a Gradle wrapper nor a Java installation of the host is needed.
@@ -19,7 +20,7 @@ fun main() {
         checkNotNull(System.getenv("BUILD_WORKSPACE_DIRECTORY")) {
             "BUILD_WORKSPACE_DIRECTORY is not set, run this with 'bazel run //tools/gradle-golden-data'."
         }
-    val gradleProjectsDirectory = Path(workspace).resolve("testResources/gradleProjects")
+    val gradleProjectsDirectory = Path(workspace).resolve("resolver/testResources/gradleProjects")
     check(gradleProjectsDirectory.exists()) {
         "The Gradle test projects directory ${gradleProjectsDirectory.absolutePathString()} does not exist."
     }

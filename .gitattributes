@@ -1,0 +1,4 @@
+# Keep files consumed by binary diff_test (`fc.exe /B` on Windows) and Starlark line parsers LF-terminated on Windows.
+*.expected text eol=lf
+.bazelversion text eol=lf
+.bazeliskversion text eol=lf

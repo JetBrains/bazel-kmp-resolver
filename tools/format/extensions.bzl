@@ -35,7 +35,7 @@ _BUILD = """\
 filegroup(
     name = "binary",
     srcs = ["{executable}"],
-    visibility = ["@bazel_kmp_resolver//tools/format:__pkg__"],
+    visibility = ["@rules_kotlin_dependencies//tools/format:__pkg__"],
 )
 """
 

@@ -1,0 +1,13 @@
+load(":cycles_tests.bzl", "cycles_test_suite")
+load(":hub_tests.bzl", "hub_test_suite")
+load(":install_tests.bzl", "install_test_suite")
+load(":klib_tests.bzl", "klib_test_suite")
+
+# Unit tests of the extension's pure functions and an analysis test of klib_import: `bazel test //tests/...`.
+cycles_test_suite(name = "cycles_tests")
+
+install_test_suite(name = "install_tests")
+
+hub_test_suite(name = "hub_tests")
+
+klib_test_suite(name = "klib_import_test")

@@ -1,0 +1,64 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_android//rules:rules.bzl", "android_library")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load(":check_redirect.bzl", "check_jar_to_aar_test", "check_redirect_test")
+
+# Compiles against an aar_import of the hub; needs an Android SDK (ANDROID_HOME).
+kt_android_library(
+    name = "android_lib",
+    srcs = ["src/e2e/android/OptInUser.kt"],
+    custom_package = "e2e.android",
+    manifest = "AndroidManifest.xml",
+    deps = [
+        "@kotlin_deps//android:androidx_annotation_annotation_experimental",
+        "@kotlin_deps//android:org_jetbrains_kotlinx_kotlinx_coroutines_core",
+    ],
+)
+
+build_test(
+    name = "android_lib_build_test",
+    targets = [":android_lib"],
+)
+
+# The consumer has only the JetBrains coordinate on its compile classpath.
+android_library(
+    name = "compose_user",
+    custom_package = "e2e.compose",
+    exports = ["@kotlin_deps//android:org_jetbrains_compose_runtime_runtime"],
+)
+
+check_redirect_test(
+    name = "compose_redirect_test",
+    aar = "@kotlin_deps//android:androidx_compose_runtime_runtime",
+    private_jar = "@kotlin_deps//android:androidx_collection_collection",
+    target_under_test = ":compose_user",
+)
+
+# Depends only on a JAR coordinate that transitively exports Play Services AARs.
+android_library(
+    name = "play_services_user",
+    custom_package = "e2e.playservices",
+    exports = ["@kotlin_deps//android:org_jetbrains_kotlinx_kotlinx_coroutines_play_services"],
+)
+
+check_jar_to_aar_test(
+    name = "play_services_jar_to_aar_test",
+    aar = "@kotlin_deps//android:com_google_android_gms_play_services_basement",
+    exported_aar = "@kotlin_deps//android:com_google_android_gms_play_services_tasks",
+    target_under_test = ":play_services_user",
+)
+
+# Compiles Kotlin against the JAR + exported AAR and links resources from the transitive AAR via AAPT2.
+kt_android_library(
+    name = "play_services_lib",
+    srcs = ["src/e2e/android/PlayServicesUser.kt"],
+    custom_package = "e2e.playservices",
+    manifest = "AndroidManifest.xml",
+    resource_files = ["res/values/play_services.xml"],
+    deps = ["@kotlin_deps//android:org_jetbrains_kotlinx_kotlinx_coroutines_play_services"],
+)
+
+build_test(
+    name = "play_services_lib_build_test",
+    targets = [":play_services_lib"],
+)
