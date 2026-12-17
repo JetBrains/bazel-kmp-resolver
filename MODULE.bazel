@@ -6,8 +6,10 @@ module(
     bazel_compatibility = [">=9.2.0"],
 )
 
-# The generated hubs load java_import and java_library.
+# The generated hubs load java_import and java_library; the android package of a hub also loads rules_android's
+# aar_import. With rules_android 0.8.2, imports in external repositories only export explicit exports.
 bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_android", version = "0.8.2")
 
 # What only builds and tests the resolver (//resolver) and the tools of this repository is a dev dependency
 # (`dev_dependency = True`), so that it is not part of the module graph of a module depending on this one. That includes

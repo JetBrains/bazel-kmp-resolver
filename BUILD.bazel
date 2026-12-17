@@ -1,0 +1,14 @@
+# The root package of the rules_kotlin_dependencies module: extensions.bzl and klib.bzl. The resolver it runs is built
+# in //resolver.
+
+filegroup(
+    name = "module_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "extensions.bzl",
+        "klib.bzl",
+        "//private:files",
+    ],
+    visibility = ["//e2e:__pkg__"],
+)

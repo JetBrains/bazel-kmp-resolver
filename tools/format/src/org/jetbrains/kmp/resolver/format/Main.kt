@@ -7,17 +7,26 @@ import kotlin.io.path.absolutePathString
 import kotlin.io.path.exists
 import kotlin.system.exitProcess
 
+/**
+ * The directories of Kotlin and Starlark sources, relative to the workspace root. Not all of
+ * `resolver`: its `testResources` hold Gradle projects whose `*.gradle.kts` files are not ours to
+ * format.
+ */
 private val directoryNames = listOf("resolver/src", "resolver/test", "tools")
 
-/** The Starlark files outside of [directoryNames]. */
-private val rootStarlarkFileNames = listOf("BUILD.bazel", "MODULE.bazel", "resolver/BUILD.bazel")
+/** The directories of Starlark files only, given to buildifier alone. */
+private val starlarkDirectoryNames = listOf("private", "tests")
+
+/** The Starlark files outside of the directories, relative to the workspace root. */
+private val starlarkFileNames =
+    listOf("BUILD.bazel", "MODULE.bazel", "extensions.bzl", "klib.bzl", "resolver/BUILD.bazel")
 
 /**
  * Formats the Starlark files (buildifier, with its default lint warnings fixed) and the Kotlin
- * sources (ktfmt's kotlinlang style) of [directoryNames] and the workspace root in place, running
- * the pinned buildifier and native ktfmt binaries from the runfiles. With `--check` nothing is
- * modified: both tools only report the files that are not formatted (and buildifier the lint
- * warnings) and the exit code is non-zero if there are any.
+ * sources (ktfmt's kotlinlang style) of [directoryNames], [starlarkDirectoryNames] and
+ * [starlarkFileNames] in place, running the pinned buildifier and native ktfmt binaries from the
+ * runfiles. With `--check` nothing is modified: both tools only report the files that are not
+ * formatted (and buildifier the lint warnings) and the exit code is non-zero if there are any.
  */
 fun main(args: Array<String>) {
     val check = args.contains("--check")
@@ -47,14 +56,19 @@ fun main(args: Array<String>) {
         )
 
     val directories = directoryNames.map { Path(workspace).resolve(it) }
+    val starlarkDirectories = starlarkDirectoryNames.map { Path(workspace).resolve(it) }
     val existing = directories.filter { it.exists() }
-    val missing = directories - existing.toSet()
+    val missing =
+        directories + starlarkDirectories -
+            (existing + starlarkDirectories.filter { it.exists() }).toSet()
     if (missing.isNotEmpty())
         println("Skipping missing directories: ${missing.joinToString { it.absolutePathString() }}")
-    val rootStarlarkFiles =
-        rootStarlarkFileNames.map { Path(workspace).resolve(it) }.filter { it.exists() }
+    val starlarkPaths =
+        (starlarkFileNames.map { Path(workspace).resolve(it) } + starlarkDirectories).filter {
+            it.exists()
+        }
 
-    val starlarkExitCode = buildifier(buildifier, check, rootStarlarkFiles + existing)
+    val starlarkExitCode = buildifier(buildifier, check, starlarkPaths + existing)
     val kotlinExitCode = ktfmt(ktfmt, check, existing)
     val exitCode = listOf(starlarkExitCode, kotlinExitCode).firstOrNull { it != 0 } ?: 0
     exitProcess(exitCode)
