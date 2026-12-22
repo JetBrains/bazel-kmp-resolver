@@ -21,24 +21,16 @@ internal sealed class UnresolvedMultiplatformLibrary(
     private val kmpParents: KmpParents,
     private val possibleDependencies: Set<SubstitutionId>,
 ) {
-    private val runtimeNode: MavenDependencyNode? =
-        resolvedNodes.singleNodeOfScope(ResolutionScope.RUNTIME)
-    private val compileNode: MavenDependencyNode? =
-        resolvedNodes.singleNodeOfScope(ResolutionScope.COMPILE)
-    private val node: MavenDependencyNode =
-        runtimeNode ?: compileNode ?: error("must at least have one of compile or runtime node set")
+    private val runtimeNodes = resolvedNodes.nodesOfScope(ResolutionScope.RUNTIME)
+    private val compileNodes = resolvedNodes.nodesOfScope(ResolutionScope.COMPILE)
+    private val artifactNodes = runtimeNodes.ifEmpty { compileNodes }
 
     init {
-        require(runtimeNode != null || compileNode != null) {
+        require(artifactNodes.isNotEmpty()) {
             "must at least have one of compile or runtime node set"
         }
-        require(runtimeNode == null || compileNode == null || runtimeNode.gav == compileNode.gav) {
-            """
-                runtime and compile scopped nodes are from different coordinates:
-                  - ${runtimeNode?.gav}
-                  - ${compileNode?.gav}
-            """
-                .trimIndent()
+        require(resolvedNodes.all { it.gav == artifactNodes.first().gav }) {
+            "Expected nodes with the same resolved coordinates, got $resolvedNodes"
         }
     }
 
@@ -50,10 +42,15 @@ internal sealed class UnresolvedMultiplatformLibrary(
      */
     val id: MultiplatformLibraryId by lazy { kmpParents[variantId.toSubstitutionId()] ?: variantId }
 
-    val variantId: MultiplatformLibraryId = node.gav
+    val variantId: MultiplatformLibraryId = artifactNodes.first().gav
 
     protected val files: List<DependencyFileImpl> by lazy {
-        node.dependency.files(withSources = true).filterIsInstance<DependencyFileImpl>()
+        // Within a GAV, the Maven filename includes the classifier. Multiple classified
+        // dependencies can also share a sources jar.
+        artifactNodes
+            .flatMap { it.dependency.files(withSources = true) }
+            .filterIsInstance<DependencyFileImpl>()
+            .distinctBy { it.nameWithoutExtension to it.extension }
     }
 
     suspend fun sourceJars(): List<UnresolvedMultiplatformLibraryArtifact> {
@@ -66,11 +63,10 @@ internal sealed class UnresolvedMultiplatformLibrary(
             }
     }
 
-    val exportedDependencies: Set<SubstitutionId> =
-        compileNode?.platformDependencies() ?: emptySet()
+    val exportedDependencies: Set<SubstitutionId> = compileNodes.platformDependencies()
 
     val dependencies: Set<SubstitutionId> =
-        (runtimeNode?.platformDependencies() ?: emptySet()) - exportedDependencies
+        runtimeNodes.platformDependencies() - exportedDependencies
 
     /**
      * Dependencies of this node that are libraries of the manifest, identified by the ID of the
@@ -79,9 +75,9 @@ internal sealed class UnresolvedMultiplatformLibrary(
      * variant. A dependency on a substituted library points at its substitute, resolved in its
      * place.
      */
-    private fun MavenDependencyNode.platformDependencies(): Set<SubstitutionId> =
-        children
-            .asSequence()
+    private fun List<MavenDependencyNode>.platformDependencies(): Set<SubstitutionId> =
+        asSequence()
+            .flatMap { it.children }
             .filterIsInstance<MavenDependencyNode>()
             .map { child ->
                 kmpParents[child.gav.toSubstitutionId()]?.toSubstitutionId()
@@ -103,7 +99,10 @@ internal sealed class UnresolvedMultiplatformLibrary(
             version = variantId.version,
             possibleLocations =
                 repositories.map { repository ->
-                    file.getUrl(repository, (node as MavenDependencyNodeWithContext).context)
+                    file.getUrl(
+                        repository,
+                        (artifactNodes.first() as MavenDependencyNodeWithContext).context,
+                    )
                 },
             // Amper will not resolve all hashes, but from the more robust to the least robust, so
             // they are queried in
@@ -250,22 +249,11 @@ internal data class UnresolvedMultiplatformLibraryArtifact(
     val type: MultiplatformLibraryArtifact.Type.Maven,
 )
 
-/**
- * The node of the given [scope] among nodes sharing the same resolved coordinates.
- *
- * Several nodes of the graph can request the same library at different versions (common on JVM,
- * where POMs declare all kinds of `kotlin-stdlib` versions), but conflict resolution makes them
- * point at the same dependency, hence the same files and children, so they collapse into one.
- */
-private fun List<MavenDependencyNode>.singleNodeOfScope(
+// Conflict resolution can redirect several requests to one dependency. Distinct classifiers
+// remain separate dependencies even when they share the same resolved GAV and scope.
+private fun List<MavenDependencyNode>.nodesOfScope(
     scope: ResolutionScope,
-): MavenDependencyNode? {
-    val scopeNodes = filter {
-        it.dependency.resolutionConfig.scope == scope
-    }
-        .distinctBy { it.dependency }
-    require(scopeNodes.size <= 1) {
-        "UnresolvedMultiplatformLibrary cannot have multiple $scope scope instance, but got $scopeNodes"
-    }
-    return scopeNodes.singleOrNull()
+): List<MavenDependencyNode> = filter {
+    it.dependency.resolutionConfig.scope == scope
 }
+    .distinctBy { it.dependency }

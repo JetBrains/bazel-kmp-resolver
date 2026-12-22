@@ -1,11 +1,16 @@
 package org.jetbrains.kmp.resolver
 
+import com.sun.net.httpserver.HttpHandler
+import java.security.MessageDigest
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.amper.dependency.resolution.ResolutionPlatform
+import org.jetbrains.kmp.resolver.http.respond
+import org.jetbrains.kmp.resolver.http.urlOf
+import org.jetbrains.kmp.resolver.http.withLocalHttpServer
 import org.junit.jupiter.api.Disabled
 
 /**
@@ -15,6 +20,68 @@ import org.junit.jupiter.api.Disabled
  * `resolver-manifests/regression/`.
  */
 class MultiplatformResolverRegressionTest {
+    @Test
+    fun `keeps distinct transitive classifiers once each in one JVM variant`() = runBlocking {
+        val files = mutableMapOf<String, ByteArray>()
+        fun publish(name: String, classifiers: List<String>, vararg jars: String) {
+            val dependencies =
+                classifiers.joinToString("") { classifier ->
+                    """
+                <dependency>
+                  <groupId>example</groupId><artifactId>native</artifactId><version>1</version>
+                  <classifier>$classifier</classifier><scope>runtime</scope>
+                </dependency>
+                """
+                }
+            val path = "/example/$name/1/$name-1"
+            files["$path.pom"] =
+                """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>example</groupId><artifactId>$name</artifactId><version>1</version>
+                  <dependencies>$dependencies</dependencies>
+                </project>
+                """
+                    .trimIndent()
+                    .toByteArray()
+            for (suffix in jars) {
+                files["$path$suffix.jar"] = "$name$suffix".toByteArray()
+            }
+        }
+
+        publish("first", listOf("linux", "macos"), "")
+        publish("second", listOf("linux"), "")
+        publish("native", emptyList(), "-linux", "-macos")
+        for ((path, bytes) in files.toMap()) {
+            files["$path.sha1"] =
+                MessageDigest.getInstance("SHA-1").digest(bytes).toHexString().toByteArray()
+        }
+        val repository = HttpHandler { exchange ->
+            when (val bytes = files[exchange.requestURI.path]) {
+                null -> exchange.respond(404, ByteArray(0))
+                else -> exchange.respond(200, bytes)
+            }
+        }
+        withLocalHttpServer(repository) { server ->
+            val variants =
+                testMultiplatformResolver(
+                    cachePath = createTempDirectory("resolution-cache"),
+                    repositories = listOf(server.urlOf("/")),
+                    substitutions = emptyMap(),
+                    platforms = setOf(ResolutionPlatform.JVM),
+                    credentials = noCredentials,
+                ) { resolver ->
+                    resolver.resolve(listOf("example:first:1", "example:second:1"))
+                }
+            val native = variants.single { it.id.gav == "example:native:1" }
+            val jars = native.getArtifacts(MultiplatformLibraryArtifact.Type.Maven.ClasspathJar)
+            assertEquals(
+                listOf("native-1-linux.jar", "native-1-macos.jar"),
+                jars.map { it.urls.single().substringAfterLast('/') }.sorted(),
+            )
+        }
+    }
+
     @Test
     @Disabled("https://github.com/JetBrains/bazel-kmp-resolver/issues/11")
     fun `normalizes relative gradle module file urls of guava android artifacts`() = runBlocking {
