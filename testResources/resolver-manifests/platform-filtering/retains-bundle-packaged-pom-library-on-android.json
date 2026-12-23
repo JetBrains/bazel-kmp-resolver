@@ -218,19 +218,19 @@
               "integrity": "sha1-hS+LNj2gER6BlGACHKaTysyj6Ns=",
               "groupId": "com.google.guava",
               "artifactId": "guava",
-              "version": "33.3.1-android",
+              "version": "33.3.1-jre",
               "urls": [
-                "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-android/../33.3.1-jre/guava-33.3.1-jre.jar"
+                "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.jar"
               ]
             },
             {
               "type": "SourceJar",
-              "integrity": "sha1-KuKg6uE/iGFZZR7TpBqXuWgTegY=",
+              "integrity": "sha1-54jJvEHvK8u4l5T3k9qbV2td3jg=",
               "groupId": "com.google.guava",
               "artifactId": "guava",
-              "version": "33.3.1-android",
+              "version": "33.3.1-jre",
               "urls": [
-                "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android-sources.jar"
+                "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre-sources.jar"
               ]
             }
           ]

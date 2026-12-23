@@ -1,5 +1,6 @@
 package org.jetbrains.kmp.resolver
 
+import java.net.URI
 import java.nio.file.Path
 import org.jetbrains.amper.dependency.resolution.DependencyFileImpl
 import org.jetbrains.amper.dependency.resolution.HashAlgorithm
@@ -95,28 +96,31 @@ internal sealed class UnresolvedMultiplatformLibrary(
         type: MultiplatformLibraryArtifact.Type.Maven,
     ): UnresolvedMultiplatformLibraryArtifact {
         val file = this
+        val locations = repositories.map { repository ->
+            file.getUrl(repository, (node as MavenDependencyNodeWithContext).context)
+        }
         return UnresolvedMultiplatformLibraryArtifact(
-            type = type,
-            fileName = "${file.nameWithoutExtension}.${file.extension}",
-            groupId = variantId.groupId,
-            artifactId = variantId.artifactId,
-            version = variantId.version,
-            possibleLocations =
-                repositories.map { repository ->
-                    file.getUrl(repository, (node as MavenDependencyNodeWithContext).context)
-                },
-            // Amper will not resolve all hashes, but from the more robust to the least robust, so
-            // they are queried in
-            // that order. sha1 is the fallback for repositories publishing nothing stronger (see
-            // [MultiplatformLibraryArtifactIntegrity.Sha1]);
-            // Bazel accepts it in `integrity` strings.
-            integrity =
-                listOf("sha512", "sha256", "sha1").firstNotNullOfOrNull { algorithm ->
-                    file.getExpectedHash(HashAlgorithm(algorithm))?.let { hash ->
-                        MultiplatformLibraryArtifactIntegrity.fromHash(algorithm, hash)
-                    }
-                } ?: error("could not find hash for artifact $file"),
-        )
+                type = type,
+                fileName = "${file.nameWithoutExtension}.${file.extension}",
+                groupId = variantId.groupId,
+                artifactId = variantId.artifactId,
+                version = variantId.version,
+                possibleLocations = locations,
+                // Amper will not resolve all hashes, but from the more robust to the least robust,
+                // so
+                // they are queried in
+                // that order. sha1 is the fallback for repositories publishing nothing stronger
+                // (see
+                // [MultiplatformLibraryArtifactIntegrity.Sha1]);
+                // Bazel accepts it in `integrity` strings.
+                integrity =
+                    listOf("sha512", "sha256", "sha1").firstNotNullOfOrNull { algorithm ->
+                        file.getExpectedHash(HashAlgorithm(algorithm))?.let { hash ->
+                            MultiplatformLibraryArtifactIntegrity.fromHash(algorithm, hash)
+                        }
+                    } ?: error("could not find hash for artifact $file"),
+            )
+            .normalizeLocations()
     }
 
     override fun toString(): String {
@@ -249,6 +253,37 @@ internal data class UnresolvedMultiplatformLibraryArtifact(
     val possibleLocations: List<String>,
     val type: MultiplatformLibraryArtifact.Type.Maven,
 )
+
+internal fun UnresolvedMultiplatformLibraryArtifact.normalizeLocations():
+    UnresolvedMultiplatformLibraryArtifact {
+    val locations = possibleLocations.map { url ->
+        when {
+            "/../" in url || "/./" in url -> URI(url).normalize().toString()
+            else -> url
+        }
+    }
+    // Only a conventional jar in a sibling version directory identifies another publication.
+    val sibling =
+        when {
+            type == MultiplatformLibraryArtifact.Type.Maven.ClasspathJar &&
+                locations != possibleLocations ->
+                locations
+                    .map { url ->
+                        val path = URI(url).rawPath
+                        val candidate = path.substringBeforeLast('/').substringAfterLast('/')
+                        val module = "${groupId.replace('.', '/')}/$artifactId"
+                        candidate.takeIf {
+                            path.endsWith(
+                                "/$module/$candidate/$artifactId-$candidate.jar",
+                            ) && it.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.+-]*"))
+                        }
+                    }
+                    .distinct()
+                    .singleOrNull()
+            else -> null
+        }
+    return copy(version = sibling ?: version, possibleLocations = locations)
+}
 
 /**
  * The node of the given [scope] among nodes sharing the same resolved coordinates.
