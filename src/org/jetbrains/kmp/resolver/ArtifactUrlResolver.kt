@@ -52,19 +52,7 @@ internal class ArtifactUrlResolver(
     suspend fun artifactExistsAt(artifactUrl: String): ArtifactFile {
         return availabilityByUrl.getOrPut(artifactUrl) {
             logger.debug("[$artifactUrl] checking for existence of artifact...")
-            val uri = URI(artifactUrl)
-            val request =
-                HttpRequest.newBuilder(uri)
-                    .HEAD()
-                    .timeout(requestTimeout.toJavaDuration())
-                    .header("User-Agent", USER_AGENT)
-                    .build()
-            val resolved =
-                hostSemaphore(uri).withPermit {
-                    httpClient
-                        .sendWithRetry(request, BodyHandlers.discarding(), retryPolicy)
-                        .statusCode() in 200..299
-                }
+            val resolved = headStatus(artifactUrl) in 200..299
             when {
                 resolved -> {
                     logger.info("[$artifactUrl] found")
@@ -76,6 +64,42 @@ internal class ArtifactUrlResolver(
                     ArtifactFile.NotFound
                 }
             }
+        }
+    }
+
+    suspend fun metadataExistsAt(urls: List<String>): Boolean {
+        var failure: Exception? = null
+        val found = urls.any { url ->
+            try {
+                when (val status = headStatus(url)) {
+                    404,
+                    410 -> false
+                    in 200..299 -> true
+                    else -> {
+                        failure =
+                            IllegalStateException("Failed to check metadata at $url (HTTP $status)")
+                        false
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                failure = e
+                false
+            }
+        }
+        if (!found) failure?.let { throw it }
+        return found
+    }
+
+    private suspend fun headStatus(artifactUrl: String): Int {
+        val uri = URI(artifactUrl)
+        val request =
+            HttpRequest.newBuilder(uri)
+                .HEAD()
+                .timeout(requestTimeout.toJavaDuration())
+                .header("User-Agent", USER_AGENT)
+                .build()
+        return hostSemaphore(uri).withPermit {
+            httpClient.sendWithRetry(request, BodyHandlers.discarding(), retryPolicy).statusCode()
         }
     }
 

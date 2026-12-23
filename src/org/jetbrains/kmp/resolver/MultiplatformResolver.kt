@@ -3,6 +3,7 @@ package org.jetbrains.kmp.resolver
 import java.net.http.HttpClient
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.absolutePathString
 import kotlinx.coroutines.*
 import kotlinx.serialization.*
@@ -204,6 +205,7 @@ internal class MultiplatformResolver(
         coordinatesBag: Collection<String>,
         platforms: Set<ResolutionPlatform>,
         scope: List<ResolutionScope>,
+        transitive: Boolean = true,
     ): RootDependencyNodeWithContext {
         val defaultSettings: SettingsBuilder.() -> Unit = {
             this.platforms = platforms
@@ -237,7 +239,7 @@ internal class MultiplatformResolver(
         resolver.resolveDependencies(
             root = root,
             resolutionLevel = ResolutionLevel.NETWORK,
-            transitive = true,
+            transitive = transitive,
             downloadSources = true,
             incrementalCacheUsage = IncrementalCacheUsage.SKIP,
             unspecifiedVersionResolver = MavenDependencyUnspecifiedVersionResolverBase(),
@@ -539,6 +541,51 @@ internal class MultiplatformResolver(
         nodes: List<UnresolvedMultiplatformLibrary>,
         npmPackagesByVariant: Map<MultiplatformLibraryId, List<NpmMultiplatformLibraryArtifact>>,
     ): List<MultiplatformVariant> = coroutineScope {
+        val siblings =
+            ConcurrentHashMap<
+                Pair<ResolutionPlatform, MultiplatformLibraryId>,
+                Deferred<UnresolvedMultiplatformLibrary?>,
+            >()
+        fun sibling(platform: ResolutionPlatform, target: MultiplatformLibraryId) =
+            siblings.computeIfAbsent(platform to target) {
+                async {
+                    // A relative jar can exist without a separately published sibling.
+                    val module = "${target.groupId.replace('.', '/')}/${target.artifactId}"
+                    val path = "$module/${target.version}/${target.artifactId}-${target.version}"
+                    val metadataUrls = repositories.flatMap { repository ->
+                        val base = "${repository.url.trimEnd('/')}/$path"
+                        listOf("$base.pom", "$base.module")
+                    }
+                    val published = artifactResolver.metadataExistsAt(metadataUrls)
+                    when {
+                        !published -> null
+                        else -> {
+                            val root =
+                                callAmperResolution(
+                                    coordinatesBag = listOf(target.gav),
+                                    platforms = setOf(platform),
+                                    scope = listOf(ResolutionScope.RUNTIME),
+                                    transitive = false,
+                                )
+                            collectNodes(root, platform).singleOrNull { it.variantId == target }
+                        }
+                    }
+                }
+            }
+
+        suspend fun resolveWithSources(
+            node: UnresolvedMultiplatformLibrary,
+            binaries: List<UnresolvedMultiplatformLibraryArtifact>,
+        ): MultiplatformVariant {
+            val version = binaries.map { it.version }.distinct().singleOrNull()
+            val publication =
+                when {
+                    version == null || version == node.variantId.version -> node
+                    else -> sibling(node.platform, node.variantId.copy(version = version)).await()
+                }
+            return node.resolve(artifactResolver, binaries, publication)
+        }
+
         nodes
             .map { unresolvedNode ->
                 when (unresolvedNode) {
@@ -551,13 +598,11 @@ internal class MultiplatformResolver(
                         }
 
                     is UnresolvedMultiplatformLibrary.Jvm ->
-                        async {
-                            unresolvedNode.resolve(artifactResolver)
-                        }
+                        async { resolveWithSources(unresolvedNode, unresolvedNode.jars()) }
 
                     is UnresolvedMultiplatformLibrary.Android ->
                         async {
-                            unresolvedNode.resolve(artifactResolver)
+                            resolveWithSources(unresolvedNode, unresolvedNode.jarOrAarArtifacts())
                         }
                 }
             }
@@ -643,38 +688,21 @@ private suspend fun UnresolvedMultiplatformLibrary.Klib.resolve(
     )
 }
 
-private suspend fun UnresolvedMultiplatformLibrary.Jvm.resolve(
+private suspend fun UnresolvedMultiplatformLibrary.resolve(
     artifactUrlResolver: ArtifactUrlResolver,
+    binaries: List<UnresolvedMultiplatformLibraryArtifact>,
+    publication: UnresolvedMultiplatformLibrary?,
 ): MultiplatformVariant = coroutineScope {
-    val resolvedJars = jars().map { async { it.resolve(artifactUrlResolver) } }
-    val resolvedSourceJar = sourceJars().map { async { it.resolve(artifactUrlResolver) } }
+    val resolvedBinaries = binaries.map { async { it.resolve(artifactUrlResolver) } }
+    val resolvedSources =
+        publication?.sourceJars().orEmpty().map { async { it.resolve(artifactUrlResolver) } }
     MultiplatformVariant(
         platform = platform,
         id = id,
         variantId = variantId,
         dependencies = dependencies.sorted(),
         exportedDependencies = exportedDependencies.sorted(),
-        artifacts = resolvedJars.awaitAll() + resolvedSourceJar.awaitAll(),
-    )
-}
-
-private suspend fun UnresolvedMultiplatformLibrary.Android.resolve(
-    artifactUrlResolver: ArtifactUrlResolver,
-): MultiplatformVariant = coroutineScope {
-    val resolvedLibrary = jarOrAarArtifacts().map { async { it.resolve(artifactUrlResolver) } }
-    val resolvedSourceJars = sourceJars().map { async { it.resolve(artifactUrlResolver) } }
-
-    MultiplatformVariant(
-        platform = platform,
-        id = id,
-        variantId = variantId,
-        dependencies = dependencies.sorted(),
-        exportedDependencies = exportedDependencies.sorted(),
-        artifacts =
-            buildList {
-                addAll(resolvedLibrary.awaitAll())
-                addAll(resolvedSourceJars.awaitAll())
-            },
+        artifacts = resolvedBinaries.awaitAll() + resolvedSources.awaitAll(),
     )
 }
 

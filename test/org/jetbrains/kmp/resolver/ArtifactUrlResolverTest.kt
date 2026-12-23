@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -78,6 +79,29 @@ class ArtifactUrlResolverTest {
                 ),
             ),
         )
+
+    @Test
+    fun `metadata probes distinguish absence from repository failures`() = runBlocking {
+        withLocalHttpServer(artifacts) { server ->
+            jdkHttpClient(connectTimeout = 5.seconds).use { httpClient ->
+                val resolver = resolver(httpClient)
+                assertEquals(true, resolver.metadataExistsAt(listOf(server.urlOf("/ok"))))
+                assertEquals(false, resolver.metadataExistsAt(listOf(server.urlOf("/missing"))))
+                assertFailsWith<IllegalStateException> {
+                    resolver.metadataExistsAt(listOf(server.urlOf("/down")))
+                }
+                assertEquals(fastRetries.maxRetries + 1, hits["/down"]?.get())
+                withLocalHttpServer(artifacts) { mirror ->
+                    assertEquals(
+                        true,
+                        resolver.metadataExistsAt(
+                            listOf(server.urlOf("/down"), mirror.urlOf("/ok")),
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     @Test
     fun `existing and missing artifacts`() = runBlocking {
