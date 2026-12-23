@@ -283,8 +283,16 @@ internal class MultiplatformResolver(
                     }
                 }
                 .toMap()
+        // Substitutes are resolved as roots. A relocated original may not publish a JAR at all.
+        val (substitutedNodes, activeNodes) = nodes.partition { it.isSubstituted(kmpParents) }
+        // Even a successfully downloaded JAR can have a relocation in its POM.
+        checkPomRelocations(
+            activeNodes
+                .mapNotNull { node -> node.dependency.pomPath?.let { it to node.gav } }
+                .distinct(),
+        )
         val errorsByNode =
-            nodes
+            activeNodes
                 .map { node ->
                     node.gav to node.resolutionErrors(logger)
                 }
@@ -304,10 +312,7 @@ internal class MultiplatformResolver(
         }
 
         val kmpParentsSet = kmpParents.values.toSet()
-        val (substitutedNodes, filteredNodes) =
-            nodes
-                .filter { node -> node.gav !in kmpParentsSet }
-                .partition { node -> node.isSubstituted(kmpParents) }
+        val filteredNodes = activeNodes.filter { node -> node.gav !in kmpParentsSet }
         substitutedNodes.forEach { node ->
             logger.debug(
                 "[${node.gav.gav}] dropped, it is substituted (platform ${platform.pretty})",
