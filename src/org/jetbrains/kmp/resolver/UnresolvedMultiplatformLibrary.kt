@@ -98,6 +98,7 @@ internal sealed class UnresolvedMultiplatformLibrary(
         return UnresolvedMultiplatformLibraryArtifact(
             type = type,
             fileName = "${file.nameWithoutExtension}.${file.extension}",
+            path = file.path ?: error("[$variantId] $file was not downloaded to the local cache"),
             groupId = variantId.groupId,
             artifactId = variantId.artifactId,
             version = variantId.version,
@@ -242,6 +243,7 @@ internal sealed class UnresolvedMultiplatformLibrary(
 
 internal data class UnresolvedMultiplatformLibraryArtifact(
     val fileName: String,
+    val path: Path,
     val integrity: MultiplatformLibraryArtifactIntegrity,
     val groupId: String,
     val artifactId: String,

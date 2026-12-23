@@ -590,7 +590,7 @@ private fun DependencyNode.resolutionErrors(logger: Logger): List<Message> =
             }
         }
 
-private suspend fun UnresolvedMultiplatformLibraryArtifact.resolve(
+internal suspend fun UnresolvedMultiplatformLibraryArtifact.resolve(
     artifactUrlResolver: ArtifactUrlResolver,
 ): MavenMultiplatformLibraryArtifact {
     val urls = coroutineScope {
@@ -607,7 +607,7 @@ private suspend fun UnresolvedMultiplatformLibraryArtifact.resolve(
     }
 
     return MavenMultiplatformLibraryArtifact(
-        integrity = integrity,
+        integrity = artifactUrlResolver.verifiedIntegrity(this, urls.first()),
         groupId = groupId,
         artifactId = artifactId,
         version = version,
